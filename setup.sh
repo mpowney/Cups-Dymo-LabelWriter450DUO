@@ -4,9 +4,12 @@ CUPS_ADMIN_PASSWORD=${CUPS_ADMIN_PASSWORD:-admin}
 echo "cupsadmin:${CUPS_ADMIN_PASSWORD}" | chpasswd
 echo "CUPS admin user password set"
 
-# Launch cupds in the foreground
+# Keep cupsd attached to container stdout/stderr so filter/backend failures
+# appear in `docker compose logs` alongside the application logs.
 echo "Starting Cups Daemon"
-/usr/sbin/cupsd
+/usr/sbin/cupsd -f &
+CUPSD_PID=$!
+trap 'kill "$CUPSD_PID" 2>/dev/null || true' EXIT INT TERM
 
 # Wait for CUPS to be ready
 sleep 2
@@ -76,5 +79,5 @@ echo "Finished Setup! XD"
 echo "Starting Label Web Interface on port 5000..."
 cd /app && python3 -u -m cups_dymo_label_printer.web_app &
 
-# Keep the container running
-/usr/sbin/cupsd -f
+# Keep the container running while CUPS remains attached to container logs.
+wait "$CUPSD_PID"

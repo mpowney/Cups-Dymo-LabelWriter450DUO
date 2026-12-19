@@ -8,6 +8,8 @@ import logging
 import os
 import re
 import tempfile
+import threading
+import time
 from typing import Any, Optional
 from PIL import Image
 import cups
@@ -17,6 +19,16 @@ from .config import DEFAULT_PRINTER_NAME, LABEL_SIZES
 
 log = logging.getLogger(__name__)
 _MEDIA_RE = re.compile(r'w(\d+)h(\d+)')
+_JOB_STATES = {
+    3: 'pending',
+    4: 'held',
+    5: 'processing',
+    6: 'stopped',
+    7: 'canceled',
+    8: 'aborted',
+    9: 'completed',
+}
+_TERMINAL_JOB_STATES = {7, 8, 9}
 
 
 def orient_for_media(image: Image.Image, label_size: str) -> Image.Image:
@@ -45,6 +57,8 @@ class PrinterService:
         """
         self.printer_name = printer_name
         self._connection: Optional[cups.Connection] = None
+        self._job_lock = threading.Lock()
+        self._job_states: dict[int, dict[str, Any]] = {}
 
     @property
     def connection(self) -> cups.Connection:
@@ -115,6 +129,7 @@ class PrinterService:
                 options
             )
             log.info('cups print: submitted queue=%s job_id=%s', printer_name, job_id)
+            self._start_job_watcher(job_id, printer_name)
 
             return job_id
 
@@ -177,23 +192,107 @@ class PrinterService:
             options['DymoCutOptions'] = 'Cut'
         return options
 
-    def get_printer_status(self) -> dict[str, Any]:
-        """
-        Get the current status of the printer.
+    def _start_job_watcher(self, job_id: int, printer_name: str) -> None:
+        """Observe CUPS processing after printFile has merely accepted the job."""
+        thread = threading.Thread(
+            target=self._watch_job,
+            args=(job_id, printer_name),
+            name=f'cups-job-{job_id}',
+            daemon=True,
+        )
+        thread.start()
 
-        Returns:
-            Dictionary with printer status information
-        """
+    def _watch_job(self, job_id: int, printer_name: str) -> None:
+        previous: tuple = ()
+        deadline = time.monotonic() + 90
+        connection = cups.Connection()
+        while time.monotonic() < deadline:
+            try:
+                attrs = connection.getJobAttributes(job_id)
+                state = int(attrs.get('job-state', 0))
+                summary = self._job_summary(job_id, attrs)
+                marker = (state, tuple(summary['state_reasons']), summary['message'])
+                with self._job_lock:
+                    self._job_states[job_id] = summary
+                if marker != previous:
+                    level = logging.ERROR if state in (6, 7, 8) else logging.INFO
+                    log.log(
+                        level,
+                        'cups job: job_id=%s queue=%s state=%s reasons=%s message=%r',
+                        job_id, printer_name, summary['state_name'],
+                        summary['state_reasons'], summary['message'],
+                    )
+                    previous = marker
+                if state in _TERMINAL_JOB_STATES:
+                    return
+            except Exception as e:
+                log.warning('cups job: job_id=%s queue=%s attributes unavailable: %s',
+                            job_id, printer_name, e)
+                try:
+                    jobs = connection.getJobs(which_jobs='not-completed')
+                    if job_id not in jobs:
+                        log.info('cups job: job_id=%s queue=%s no longer active',
+                                 job_id, printer_name)
+                        return
+                except Exception as query_error:
+                    log.warning('cups job: job_id=%s queue=%s status query failed: %s',
+                                job_id, printer_name, query_error)
+            time.sleep(1)
+        log.warning('cups job: job_id=%s queue=%s monitor timed out after 90s',
+                    job_id, printer_name)
+
+    @staticmethod
+    def _job_summary(job_id: int, attrs: dict[str, Any]) -> dict[str, Any]:
+        state = int(attrs.get('job-state', 0))
+        reasons = attrs.get('job-state-reasons', [])
+        if isinstance(reasons, str):
+            reasons = [reasons]
+        return {
+            'job_id': job_id,
+            'state': state,
+            'state_name': _JOB_STATES.get(state, f'unknown-{state}'),
+            'state_reasons': list(reasons or []),
+            'message': attrs.get('job-printer-state-message', attrs.get('job-state-message', '')),
+            'printer': attrs.get('job-printer-uri', attrs.get('printer-uri', '')),
+        }
+
+    def recent_job_states(self) -> list[dict[str, Any]]:
+        by_id = {}
+        try:
+            jobs = self.connection.getJobs(which_jobs='all')
+            by_id.update({int(job_id): self._job_summary(int(job_id), attrs)
+                          for job_id, attrs in jobs.items()})
+        except Exception as e:
+            log.debug('cups status: could not list historical jobs: %s', e)
+        with self._job_lock:
+            by_id.update(self._job_states)
+        return sorted(by_id.values(), key=lambda item: item['job_id'], reverse=True)[:10]
+
+    def get_printer_status(self) -> dict[str, Any]:
+        """Get DUO queue states plus the latest observed CUPS job outcomes."""
         try:
             printers = self.connection.getPrinters()
-            log.info('cups status: discovered queues=%s', sorted(printers))
-            if self.printer_name in printers:
-                return printers[self.printer_name]
-            # Allow a rolling upgrade from the original single-queue setup.
-            if 'dymo' in printers:
-                return printers['dymo']
-            log.warning('cups status: expected queue %s not found', self.printer_name)
-            return {'error': 'Printer not found'}
+            names = sorted(printers)
+            log.info('cups status: discovered queues=%s', names)
+            selected = printers.get(self.printer_name) or printers.get('dymo')
+            if selected is None:
+                log.warning('cups status: expected queue %s not found', self.printer_name)
+                return {'error': 'Printer not found', 'queues': printers}
+            status = dict(selected)
+            status['queues'] = {
+                name: printers[name]
+                for name in ('dymo-label', 'dymo-tape')
+                if name in printers
+            }
+            for name, queue in status['queues'].items():
+                log.info(
+                    'cups queue: queue=%s state=%s reasons=%s message=%r',
+                    name, queue.get('printer-state'),
+                    queue.get('printer-state-reasons', []),
+                    queue.get('printer-state-message', ''),
+                )
+            status['recent_jobs'] = self.recent_job_states()
+            return status
         except Exception as e:
             log.exception('cups status: query failed')
-            return {'error': str(e)}
+            return {'error': str(e), 'recent_jobs': self.recent_job_states()}

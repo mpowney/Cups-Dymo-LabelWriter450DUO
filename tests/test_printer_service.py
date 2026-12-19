@@ -20,6 +20,15 @@ def printer_service(monkeypatch):
             self.printFile_return = 123
             self.raise_on_print = False
             self.printers = {"dymo": {"status": "ready"}}
+            self.jobs = {}
+            self.job_attributes = {
+                123: {
+                    "job-state": 9,
+                    "job-state-reasons": ["job-completed-successfully"],
+                    "job-printer-state-message": "Print completed",
+                    "job-printer-uri": "ipp://localhost/printers/dymo-label",
+                }
+            }
 
         def printFile(self, printer, path, job_title, options):
             if self.raise_on_print:
@@ -29,6 +38,12 @@ def printer_service(monkeypatch):
 
         def getPrinters(self):
             return self.printers
+
+        def getJobAttributes(self, job_id):
+            return self.job_attributes[job_id]
+
+        def getJobs(self, which_jobs="not-completed"):
+            return self.jobs
 
     fake_conn = FakeConnection()
     fake_module = _fake_cups_module(fake_conn)
@@ -109,7 +124,7 @@ def test_report_printer_status_found(printer_service):
 
     status = service.get_printer_status()
 
-    assert status == {"state": "idle"}
+    assert status == {"state": "idle", "queues": {}, "recent_jobs": []}
 
 
 def test_report_printer_status_missing(printer_service):
@@ -118,7 +133,53 @@ def test_report_printer_status_missing(printer_service):
 
     status = service.get_printer_status()
 
-    assert status == {"error": "Printer not found"}
+    assert status == {"error": "Printer not found", "queues": {}}
+
+
+def test_status_reports_both_queues_and_failed_tape_job(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {
+        "dymo-label": {"printer-state": 3, "printer-state-message": "ready"},
+        "dymo-tape": {"printer-state": 5, "printer-state-message": "filter failed"},
+    }
+    fake_conn.jobs = {
+        2: {
+            "job-state": 8,
+            "job-state-reasons": ["filter-failed"],
+            "job-printer-state-message": "raster2dymolm exited with status 1",
+            "job-printer-uri": "ipp://localhost/printers/dymo-tape",
+        }
+    }
+
+    status = service.get_printer_status()
+
+    assert set(status["queues"]) == {"dymo-label", "dymo-tape"}
+    assert status["recent_jobs"][0]["job_id"] == 2
+    assert status["recent_jobs"][0]["state_name"] == "aborted"
+    assert status["recent_jobs"][0]["state_reasons"] == ["filter-failed"]
+    assert "raster2dymolm" in status["recent_jobs"][0]["message"]
+
+
+def test_job_summary_reports_aborted_driver_failure(printer_service):
+    _, fake_conn, ps = printer_service
+    fake_conn.job_attributes[123] = {
+        "job-state": 8,
+        "job-state-reasons": ["job-canceled-by-user", "filter-failed"],
+        "job-printer-state-message": "raster2dymolm exited with status 1",
+        "job-printer-uri": "ipp://localhost/printers/dymo-tape",
+    }
+
+    attrs = fake_conn.getJobAttributes(123)
+    summary = ps.PrinterService._job_summary(123, attrs)
+
+    assert summary == {
+        "job_id": 123,
+        "state": 8,
+        "state_name": "aborted",
+        "state_reasons": ["job-canceled-by-user", "filter-failed"],
+        "message": "raster2dymolm exited with status 1",
+        "printer": "ipp://localhost/printers/dymo-tape",
+    }
 
 
 @pytest.mark.parametrize(

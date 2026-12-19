@@ -927,11 +927,36 @@
                         this.printer = { ok: false, text: 'Printer error', detail: String(s.error) };
                         return;
                     }
+                    var jobs = s.recent_jobs || [];
+                    var latestJob = jobs[0];
+                    var failedJob = latestJob && ['stopped', 'canceled', 'aborted'].indexOf(latestJob.state_name) >= 0
+                        ? latestJob : null;
+                    var queues = s.queues || {};
+                    var stoppedQueue = Object.keys(queues).find(function (name) {
+                        return Number(queues[name]['printer-state']) === 5;
+                    });
+                    if (failedJob) {
+                        this.printer = {
+                            ok: false,
+                            text: 'Print ' + failedJob.state_name,
+                            detail: 'Job ' + failedJob.job_id + ': ' +
+                                (failedJob.message || (failedJob.state_reasons || []).join(', '))
+                        };
+                        return;
+                    }
+                    if (stoppedQueue) {
+                        this.printer = {
+                            ok: false,
+                            text: stoppedQueue + ' stopped',
+                            detail: queues[stoppedQueue]['printer-state-message'] ||
+                                (queues[stoppedQueue]['printer-state-reasons'] || []).join(', ')
+                        };
+                        return;
+                    }
                     var raw = s.state !== undefined ? s.state : s['printer-state'];
                     var state = { 3: 'idle', 4: 'printing', 5: 'stopped' }[raw] || String(raw === undefined ? 'ready' : raw);
-                    var stopped = state === 'stopped';
                     this.printer = {
-                        ok: !stopped, text: stopped ? 'Printer stopped' : 'Printer ' + state,
+                        ok: true, text: 'Printer ' + state,
                         detail: s['printer-state-message'] || ''
                     };
                 } catch (e) {
