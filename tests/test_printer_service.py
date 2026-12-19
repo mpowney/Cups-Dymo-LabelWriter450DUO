@@ -80,6 +80,8 @@ def test_print_continuous_tape_uses_tape_queue(printer_service, label_size, medi
     printer, _, _, options = fake_conn.print_calls[0]
     assert printer == "dymo-tape"
     assert options["media"] == media
+    assert options["DymoContinuousPaper"] == "1"
+    assert options["DymoCutOptions"] == "Cut"
 
 
 def test_reject_invalid_label_size(printer_service):

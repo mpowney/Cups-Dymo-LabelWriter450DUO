@@ -38,12 +38,20 @@ if [ -z "$DYMO_URI" ]; then
 fi
 echo "Using printer URI: $DYMO_URI"
 
+# Cancel any jobs left behind while CUPS retrying a failed shared-USB job.
+for queue in dymo dymo-label dymo-tape; do
+    cancel -a "$queue" 2>/dev/null || true
+done
+
 # The DUO exposes die-cut label and tape heads as separate CUPS queues.
 if lpstat -p dymo >/dev/null 2>&1; then
     lpadmin -x dymo
 fi
 lpadmin -p dymo-label -v "$DYMO_URI" -P /usr/share/cups/model/lw450dl.ppd -E
 lpadmin -p dymo-tape -v "$DYMO_URI" -P /usr/share/cups/model/lw450dt.ppd -E
+lpadmin -p dymo-label -o printer-error-policy=abort-job
+lpadmin -p dymo-tape -o printer-error-policy=abort-job \
+    -o DymoContinuousPaper-default=1 -o DymoCutOptions-default=Cut
 
 echo "Print Cups Stats"
 # Stats

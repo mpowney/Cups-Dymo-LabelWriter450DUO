@@ -165,14 +165,17 @@ class PrinterService:
             Dictionary of CUPS print options
         """
         size_info = LABEL_SIZES[label_size]
-
-        return {
+        options = {
             'media': size_info['cups'],
             'fit-to-page': 'True',
             # portrait, no CUPS auto-rotation: the image is already oriented
             'orientation-requested': '3',
-            'copies': str(copies)
+            'copies': str(copies),
         }
+        if label_size.startswith('tape-'):
+            options['DymoContinuousPaper'] = '1'
+            options['DymoCutOptions'] = 'Cut'
+        return options
 
     def get_printer_status(self) -> dict[str, Any]:
         """
