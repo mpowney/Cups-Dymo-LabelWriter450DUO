@@ -12,8 +12,9 @@ import logging
 import os
 import threading
 from typing import Optional
+from uuid import uuid4
 
-from flask import Flask, Response, render_template, request, jsonify, send_file
+from flask import Flask, Response, g, render_template, request, jsonify, send_file
 
 from .config import LABEL_SIZES
 from . import fonts, images
@@ -30,9 +31,38 @@ app.config['MAX_CONTENT_LENGTH'] = images.max_upload_bytes() + UPLOAD_OVERHEAD_B
 printer_service = PrinterService()
 _MEMORY_FILE = os.getenv('LABEL_MEMORY_FILE', 'saved_labels.json')
 store = LabelStore(_MEMORY_FILE)
+_LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
+logging.basicConfig(
+    level=getattr(logging, _LOG_LEVEL, logging.INFO),
+    format='%(asctime)s %(levelname)s %(name)s %(message)s',
+)
+logging.getLogger('cups_dymo_label_printer').setLevel(
+    getattr(logging, _LOG_LEVEL, logging.INFO))
 log = logging.getLogger(__name__)
 THUMBNAIL_DPI = 100
 HISTORY_WARNING = 'Printed, but the label history could not be updated'
+
+
+@app.before_request
+def _start_print_trace():
+    if request.path == '/print' or request.path.endswith('/print'):
+        g.print_trace_id = uuid4().hex[:12]
+        log.info(
+            'print request: received trace=%s path=%s content_length=%s',
+            g.print_trace_id, request.path, request.content_length,
+        )
+
+
+@app.after_request
+def _finish_print_trace(response):
+    trace_id = getattr(g, 'print_trace_id', None)
+    if trace_id:
+        response.headers['X-Print-Trace-ID'] = trace_id
+        log.info(
+            'print request: completed trace=%s status=%s',
+            trace_id, response.status_code,
+        )
+    return response
 
 
 @app.route('/')
@@ -152,12 +182,24 @@ def preview():
 
 def _render_for_print(doc: LabelDoc):
     """Render ``doc`` for the printer; ValueError (a 400) if it has nothing to print."""
+    trace_id = getattr(g, 'print_trace_id', '-')
     if not _has_content(doc):
+        log.warning('print trace=%s render: rejected empty document', trace_id)
         raise ValueError('No text provided')
+    log.info(
+        'print trace=%s render: starting stock=%s orientation=%s blocks=%s',
+        trace_id, doc.label_size, doc.orientation, len(doc.blocks),
+    )
     result = render(doc)
     for block in result.blocks:
         if block['missing']:
+            log.warning(
+                'print trace=%s render: missing image block=%s', trace_id, block['id'])
             raise ValueError(f"Image missing for block {block['id']}")
+    log.info(
+        'print trace=%s render: complete image=%sx%s mode=%s',
+        trace_id, result.image.width, result.image.height, result.image.mode,
+    )
     return result
 
 
@@ -167,7 +209,13 @@ def _print_and_record(doc: LabelDoc, label_id: Optional[str], result, saved=None
     A history failure after CUPS accepted the job is not a print failure: the
     response still succeeds, with a ``warning`` and the last known entry.
     """
+    trace_id = getattr(g, 'print_trace_id', '-')
+    log.info(
+        'print trace=%s cups: starting stock=%s copies=%s',
+        trace_id, doc.label_size, doc.copies,
+    )
     job_id = printer_service.print_image(result.image, doc.label_size, doc.copies, 'Label')
+    log.info('print trace=%s cups: accepted job_id=%s', trace_id, job_id)
     body = {
         'success': True,
         'message': f'Print job {job_id} submitted successfully',
@@ -175,8 +223,10 @@ def _print_and_record(doc: LabelDoc, label_id: Optional[str], result, saved=None
     }
     try:
         body['label'] = store.record_print(doc, label_id)
+        log.info('print trace=%s history: updated label=%s', trace_id, body['label']['id'])
     except Exception:  # the job is printed; any history error is only a warning
-        log.exception('print job %s submitted but history not updated', job_id)
+        log.exception(
+            'print trace=%s cups job %s submitted but history not updated', trace_id, job_id)
         body['label'] = saved
         body['warning'] = HISTORY_WARNING
     return jsonify(body)
@@ -201,19 +251,34 @@ def print_label():
         if label_id is not None:
             try:
                 saved = store.update(str(label_id), doc)
+                log.info(
+                    'print trace=%s history: saved label=%s before print',
+                    g.print_trace_id, saved['id'],
+                )
             except LabelNotFound:
+                log.warning('print trace=%s label %s not found', g.print_trace_id, label_id)
                 return jsonify({'success': False, 'error': 'Label not found'}), 404
             except StoreError as e:
+                log.exception('print trace=%s pre-print save failed', g.print_trace_id)
                 return jsonify({'success': False, 'error': str(e)}), 500
             label_id = saved['id']
 
         return _print_and_record(doc, label_id, result, saved)
 
     except ValueError as e:
+        log.warning(
+            'print trace=%s validation failed: %s',
+            getattr(g, 'print_trace_id', '-'), e,
+        )
         return jsonify({'success': False, 'error': str(e)}), 400
     except RuntimeError as e:
+        log.error(
+            'print trace=%s CUPS submission failed: %s',
+            getattr(g, 'print_trace_id', '-'), e,
+        )
         return jsonify({'success': False, 'error': str(e)}), 500
     except Exception as e:
+        log.exception('print trace=%s unexpected failure', getattr(g, 'print_trace_id', '-'))
         return jsonify({'success': False, 'error': f'Unexpected error: {str(e)}'}), 500
 
 
@@ -252,13 +317,26 @@ def _label_route(handler):
         try:
             return handler(*args, **kwargs)
         except LabelNotFound:
+            log.warning('request trace=%s label not found', getattr(g, 'print_trace_id', '-'))
             return _fail('Label not found', 404)
         except StoreError as e:
+            log.exception('request trace=%s history operation failed', getattr(g, 'print_trace_id', '-'))
             return _fail(str(e), 500)
         except ValueError as e:
+            log.warning(
+                'request trace=%s validation failed: %s',
+                getattr(g, 'print_trace_id', '-'), e,
+            )
             return _fail(str(e), 400)
         except RuntimeError as e:  # CUPS
+            log.error(
+                'request trace=%s CUPS operation failed: %s',
+                getattr(g, 'print_trace_id', '-'), e,
+            )
             return _fail(str(e), 500)
+        except Exception as e:
+            log.exception('request trace=%s unexpected failure', getattr(g, 'print_trace_id', '-'))
+            return _fail(f'Unexpected error: {str(e)}', 500)
     wrapped.__name__ = handler.__name__
     return wrapped
 

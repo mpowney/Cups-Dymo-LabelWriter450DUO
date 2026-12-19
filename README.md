@@ -56,6 +56,15 @@ There is a single web UI (`cups_dymo_label_printer`, served on port 5000); the o
 | `LABEL_FONT_DIRS` | `/usr/share/fonts` | directories scanned for the curated font families |
 | `LABEL_IMAGE_DIR` | `images/` beside the history file | uploaded images |
 | `LABEL_MAX_UPLOAD_MB` | `5` | largest accepted image upload |
+| `LOG_LEVEL` | `INFO` | Python/CUPS diagnostic level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`) |
+
+To trace a web print, follow the container output:
+
+```bash
+docker compose logs -f cups
+```
+
+A browser print records `[print] submitting`, `[print] accepted`, or `[print] failed` in Developer Tools. Failed requests show a trace ID in the toast and `X-Print-Trace-ID` response header; match it to `trace=<id>` in the container log. The server logs request receipt, render completion, selected CUPS queue and options, job ID, and history update.
 
 To try the UI without CUPS, run `python scripts/dev_server.py`; `scripts/capture_visual.py`
 drives it in a browser and writes screenshots to the git-ignored `scripts/tmp/visual/`.

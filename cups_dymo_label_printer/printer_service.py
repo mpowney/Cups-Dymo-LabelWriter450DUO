@@ -4,6 +4,7 @@ CUPS printer service module.
 Handles communication with CUPS for printing labels.
 """
 
+import logging
 import os
 import re
 import tempfile
@@ -14,6 +15,7 @@ import cups
 from .config import DEFAULT_PRINTER_NAME, LABEL_SIZES
 
 
+log = logging.getLogger(__name__)
 _MEDIA_RE = re.compile(r'w(\d+)h(\d+)')
 
 
@@ -53,7 +55,9 @@ class PrinterService:
             Active CUPS connection
         """
         if self._connection is None:
+            log.info('cups connection: opening connection')
             self._connection = cups.Connection()
+            log.info('cups connection: ready')
         return self._connection
 
     def print_image(
@@ -83,7 +87,12 @@ class PrinterService:
             raise ValueError(f"Unknown label size: {label_size}")
 
         # Save image (rotated to the media's aspect) to temporary file
-        tmp_path = self._save_temp_image(orient_for_media(image, label_size))
+        oriented = orient_for_media(image, label_size)
+        tmp_path = self._save_temp_image(oriented)
+        log.info(
+            'cups print: prepared stock=%s image=%sx%s mode=%s temp=%s',
+            label_size, oriented.width, oriented.height, oriented.mode, tmp_path,
+        )
 
         try:
             # Get print options
@@ -95,16 +104,22 @@ class PrinterService:
                 if self.printer_name != DEFAULT_PRINTER_NAME
                 else LABEL_SIZES[label_size]['printer']
             )
+            log.info(
+                'cups print: submitting queue=%s stock=%s title=%r options=%s',
+                printer_name, label_size, job_title, options,
+            )
             job_id = self.connection.printFile(
                 printer_name,
                 tmp_path,
                 job_title,
                 options
             )
+            log.info('cups print: submitted queue=%s job_id=%s', printer_name, job_id)
 
             return job_id
 
         except Exception as e:
+            log.exception('cups print: submission failed stock=%s', label_size)
             raise RuntimeError(f"Failed to print: {str(e)}") from e
 
         finally:
@@ -134,8 +149,9 @@ class PrinterService:
         """
         try:
             os.unlink(path)
-        except OSError:
-            pass  # Ignore errors during cleanup
+            log.debug('cups print: removed temp file %s', path)
+        except OSError as e:
+            log.warning('cups print: could not remove temp file %s: %s', path, e)
 
     def _get_print_options(self, label_size: str, copies: int) -> dict[str, str]:
         """
@@ -167,11 +183,14 @@ class PrinterService:
         """
         try:
             printers = self.connection.getPrinters()
+            log.info('cups status: discovered queues=%s', sorted(printers))
             if self.printer_name in printers:
                 return printers[self.printer_name]
             # Allow a rolling upgrade from the original single-queue setup.
             if 'dymo' in printers:
                 return printers['dymo']
+            log.warning('cups status: expected queue %s not found', self.printer_name)
             return {'error': 'Printer not found'}
         except Exception as e:
+            log.exception('cups status: query failed')
             return {'error': str(e)}

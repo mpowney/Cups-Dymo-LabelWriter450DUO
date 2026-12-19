@@ -49,9 +49,13 @@
         }
         var body = null;
         try { body = await response.json(); } catch (e) { body = null; }
+        var traceId = response.headers.get('X-Print-Trace-ID');
         if (!response.ok || (body && body.success === false)) {
-            throw new Error((body && body.error) || ('Request failed (' + response.status + ')'));
+            var error = new Error((body && body.error) || ('Request failed (' + response.status + ')'));
+            error.traceId = traceId;
+            throw error;
         }
+        if (body && traceId) { body.traceId = traceId; }
         return body;
     }
 
@@ -875,22 +879,36 @@
 
             async print() {
                 if (this.busy) { return; }
-                this.commitEdit();
-                this.commitActiveField();
                 this.busy = true;
-                var gen = this.gen, sent = this.payload();
+                var started = performance.now(), gen = this.gen, sent = null;
                 try {
+                    this.commitEdit();
+                    this.commitActiveField();
+                    sent = this.payload();
+                    console.info('[print] submitting', {
+                        stock: sent.label_size, orientation: sent.orientation,
+                        copies: sent.copies, blocks: sent.blocks.length
+                    });
                     var data = { doc: sent, copies: sent.copies };
                     if (this.editingId) { data.id = this.editingId; }
                     var body = await api('/print', jsonRequest('POST', data));
+                    console.info('[print] accepted', {
+                        traceId: body.traceId, jobId: body.job_id,
+                        elapsedMs: Math.round(performance.now() - started)
+                    });
                     this.afterSave(body.label, sent, gen);
                     var n = sent.copies;
                     this.toast('success', 'Sent ' + n + (n === 1 ? ' copy' : ' copies') + ' to the printer');
                     if (body.warning) { this.toast('warning', body.warning); }
                     this.loadHistory();
                 } catch (e) {
+                    console.error('[print] failed', {
+                        traceId: e.traceId || null, stock: sent && sent.label_size,
+                        elapsedMs: Math.round(performance.now() - started), error: e
+                    });
                     this.noteMissing(e);
-                    this.toast('error', 'Print failed: ' + e.message);
+                    this.toast('error', 'Print failed: ' + e.message +
+                        (e.traceId ? ' (trace ' + e.traceId + ')' : ''));
                 } finally {
                     this.busy = false;
                 }

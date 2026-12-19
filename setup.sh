@@ -66,7 +66,7 @@ echo "Finished Setup! XD"
 
 # Start Flask web server in background
 echo "Starting Label Web Interface on port 5000..."
-cd /app && python3 -m cups_dymo_label_printer.web_app &
+cd /app && python3 -u -m cups_dymo_label_printer.web_app &
 
 # Keep the container running
 /usr/sbin/cupsd -f

@@ -3,6 +3,7 @@
 import base64
 import importlib
 import io
+import logging
 from pathlib import Path
 
 import pytest
@@ -171,6 +172,21 @@ def test_print_doc_without_content_is_400(client):
         {"type": "text", "text": "  "}]}})
     assert resp.status_code == 400
     assert resp.get_json()["error"] == "No text provided"
+
+
+def test_print_returns_trace_id_and_logs_each_stage(client, caplog):
+    c, _ = client
+    caplog.set_level(logging.INFO, logger="cups_dymo_label_printer")
+
+    resp = c.post("/print", json={"doc": DOC, "copies": 2})
+
+    trace_id = resp.headers["X-Print-Trace-ID"]
+    assert len(trace_id) == 12
+    assert f"print request: received trace={trace_id}" in caplog.text
+    assert f"print trace={trace_id} render: complete" in caplog.text
+    assert f"print trace={trace_id} cups: accepted job_id=7" in caplog.text
+    assert f"print trace={trace_id} history: updated" in caplog.text
+    assert f"print request: completed trace={trace_id} status=200" in caplog.text
 
 
 def test_print_doc_with_missing_image_is_400_naming_block(client):
