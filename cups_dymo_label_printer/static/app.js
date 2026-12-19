@@ -10,6 +10,7 @@
     var MIN_IMAGE_MM = 2;
     var DRAG_SLOP_PX = 4;
     var EDGE_MARGIN_MM = 0.2;  // keeps a max-scaled image off the pixel grid's edge
+    var MIN_PREVIEW_EDGE_PX = 32;
     var KEY_STOCK = 'ldx.stock';
     var KEY_FONT = 'ldx.font';
     var KEY_ORIENTATION = 'ldx.orientation';
@@ -171,6 +172,7 @@
 
             shapeOf: function (key) {
                 var s = this.stocks[key];
+                if (s.printer === 'dymo-tape') { return 'landscape'; }
                 return s.width_mm <= s.height_mm ? 'portrait' : 'landscape';
             },
 
@@ -189,7 +191,9 @@
             get frameW() {
                 var avail = Math.max(120, this.stageW - 16);
                 var maxH = Math.max(200, Math.min(this.winH * 0.6, 460));
-                return Math.floor(Math.min(avail, maxH * this.canvasW / this.canvasH));
+                var fitW = Math.min(avail, maxH * this.canvasW / this.canvasH);
+                var minW = MIN_PREVIEW_EDGE_PX * this.canvasW / Math.min(this.canvasW, this.canvasH);
+                return Math.ceil(Math.max(fitW, minW));
             },
 
             get ppm() {

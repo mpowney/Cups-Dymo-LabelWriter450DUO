@@ -153,6 +153,8 @@ def _check_font_cap(block: Block, long_edge_mm: float) -> None:
 
 def default_orientation(label_size: str) -> str:
     size = LABEL_SIZES[label_size]
+    if size['printer'] == 'dymo-tape':
+        return 'landscape'
     return 'portrait' if size['width_mm'] <= size['height_mm'] else 'landscape'
 
 

@@ -89,9 +89,14 @@ class PrinterService:
             # Get print options
             options = self._get_print_options(label_size, copies)
 
-            # Submit print job
+            # Submit print jobs to the queue that owns this media type.
+            printer_name = (
+                self.printer_name
+                if self.printer_name != DEFAULT_PRINTER_NAME
+                else LABEL_SIZES[label_size]['printer']
+            )
             job_id = self.connection.printFile(
-                self.printer_name,
+                printer_name,
                 tmp_path,
                 job_title,
                 options
@@ -164,6 +169,9 @@ class PrinterService:
             printers = self.connection.getPrinters()
             if self.printer_name in printers:
                 return printers[self.printer_name]
+            # Allow a rolling upgrade from the original single-queue setup.
+            if 'dymo' in printers:
+                return printers['dymo']
             return {'error': 'Printer not found'}
         except Exception as e:
             return {'error': str(e)}

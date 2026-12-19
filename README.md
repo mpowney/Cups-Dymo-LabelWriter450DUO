@@ -1,11 +1,12 @@
-# Cups Dymo Label Printer
+# Cups Dymo LabelWriter 450 DUO Printer
 
-A web-based label printing solution for Dymo LabelWriter 450 using CUPS in a Docker container.
+A web-based label and tape printing solution for the Dymo LabelWriter 450 DUO using CUPS in a Docker container.
 
 ## Features
 
 - 🎨 One web designer: live preview inside the label, in-place editing, fonts, images and icons, history with stars
-- 📏 Support for multiple Dymo label sizes (11354, 30252, 30323, 30256, 99012)
+- 📏 Existing label stocks plus 6, 9, 12, 19, and 24 mm continuous tape
+- 📐 Continuous tape surfaces up to the DUO driver's 4,000-point (about 1.4 m) page limit
 - ↔️ Text alignment options (left, center, right)
 - 🔢 Customizable font size
 - 🖨️ Multiple copy printing
@@ -14,7 +15,13 @@ A web-based label printing solution for Dymo LabelWriter 450 using CUPS in a Doc
 
 ## Architecture
 
-This project runs CUPS (Common Unix Printing System) and a Flask web application in a Docker container on a Raspberry Pi (or any Linux host), making the Dymo LabelWriter 450 accessible over the network.
+This project runs CUPS (Common Unix Printing System) and a Flask web application in a Docker container on a Raspberry Pi (or any Linux host), making the Dymo LabelWriter 450 DUO accessible over the network.
+
+CUPS exposes two destinations for the DUO: `dymo-label` uses the die-cut label PPD, while `dymo-tape` uses the tape PPD. The application selects the appropriate destination from the chosen stock.
+
+## Supported dimensions
+
+The DUO driver PPD confirms the existing label media as `w162h90` (11354), `w79h252` (30252), `w154h286` (30323), `w167h288` (30256), and `w102h252` (99012). Continuous tape uses the driver page sizes `w18h4000`, `w26h4000`, `w35h4000`, `w55h4000`, and `w68h4000`; 4,000 points is approximately 1.4 metres. These are the driver's maximum page definitions, while actual printable areas are smaller because the PPD defines margins.
 
 ## Project Structure
 
@@ -58,7 +65,7 @@ drives it in a browser and writes screenshots to the git-ignored `scripts/tmp/vi
 ### Prerequisites
 
 - Docker and Docker Compose
-- Dymo LabelWriter 450 connected via USB
+- Dymo LabelWriter 450 DUO connected via USB
 - Linux host (tested on Raspberry Pi Zero W)
 
 ### Setup
@@ -99,11 +106,10 @@ http://[raspberry-pi-ip]:5000
 ```
 
 1. Enter your label text
-2. Select label size (default: 11354 - 2-1/4" x 1-1/4")
-3. Adjust font size (10-200)
-4. Choose text alignment
-5. Set number of copies
-6. Click "Print Label"
+2. Select a die-cut label or continuous tape stock (default: 11354 - 2-1/4" x 1-1/4")
+3. Adjust block settings and orientation
+4. Set the number of copies
+5. Click "Print"; the application selects `dymo-label` or `dymo-tape` automatically
 
 ### CUPS Admin Interface
 
@@ -123,7 +129,8 @@ Login with:
 Print from any computer on the network:
 
 ```bash
-lp -h [pi-ip]:631 -d dymo -o media=w162h90 -o fit-to-page myfile.txt
+lp -h [pi-ip]:631 -d dymo-label -o media=w162h90 -o fit-to-page myfile.txt
+lp -h [pi-ip]:631 -d dymo-tape -o media=w35h4000 -o fit-to-page my-tape.png
 ```
 
 ## Development

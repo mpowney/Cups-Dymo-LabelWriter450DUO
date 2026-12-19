@@ -38,24 +38,29 @@ if [ -z "$DYMO_URI" ]; then
 fi
 echo "Using printer URI: $DYMO_URI"
 
-lpadmin -p dymo -v "$DYMO_URI" -P /usr/share/cups/model/lw450.ppd -E
+# The DUO exposes die-cut label and tape heads as separate CUPS queues.
+if lpstat -p dymo >/dev/null 2>&1; then
+    lpadmin -x dymo
+fi
+lpadmin -p dymo-label -v "$DYMO_URI" -P /usr/share/cups/model/lw450dl.ppd -E
+lpadmin -p dymo-tape -v "$DYMO_URI" -P /usr/share/cups/model/lw450dt.ppd -E
 
 echo "Print Cups Stats"
 # Stats
 lpstat -v
 lpstat -t
 
-echo "Start Dymo Printer and accept new Jobs"
+echo "Start Dymo Printers and accept new Jobs"
 # Start and Accept Jobs
-cupsenable dymo
-cupsaccept dymo
+cupsenable dymo-label dymo-tape
+cupsaccept dymo-label dymo-tape
 
 echo "Setting Default Printer"
 # Set Default Printer
-lpoptions -d dymo
+lpoptions -d dymo-label
 
 echo "Printer Status:"
-lpstat -p dymo
+lpstat -p dymo-label -p dymo-tape
 
 echo "Finished Setup! XD"
 

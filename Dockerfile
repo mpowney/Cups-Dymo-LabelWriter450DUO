@@ -18,7 +18,8 @@ RUN apt-get clean && apt-get update && apt-get install -y \
 RUN wget https://download.dymo.com/dymo/Software/Download%20Drivers/Linux/Download/dymo-cups-drivers-1.4.0.tar.gz && \
     tar -xzf dymo-cups-drivers-1.4.0.tar.gz && \
     mkdir -p /usr/share/cups/model && \
-    cp dymo-cups-drivers-1.4.0.5/ppd/lw450.ppd /usr/share/cups/model/
+    cp dymo-cups-drivers-1.4.0.5/ppd/lw450dl.ppd /usr/share/cups/model/ && \
+    cp dymo-cups-drivers-1.4.0.5/ppd/lw450dt.ppd /usr/share/cups/model/
 
 # Build Dymo SDK
 RUN cd ~/ && \
@@ -73,9 +74,10 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Install Poetry temporarily to generate requirements
 RUN pip install --no-cache-dir poetry==1.6.1
 
-# Copy compiled Dymo SDK from builder
+# Copy compiled Dymo SDK and both DUO drivers from builder
 COPY --from=builder /usr/local/lib/libDymoSDK* /usr/local/lib/
-COPY --from=builder /usr/share/cups/model/lw450.ppd /usr/share/cups/model/
+COPY --from=builder /usr/share/cups/model/lw450dl.ppd /usr/share/cups/model/
+COPY --from=builder /usr/share/cups/model/lw450dt.ppd /usr/share/cups/model/
 
 # Update library cache
 RUN ldconfig

@@ -51,7 +51,7 @@ def test_print_builds_options_and_cleans_temp(printer_service):
     assert job_id == 999
     assert len(fake_conn.print_calls) == 1
     printer, path, job_title, options = fake_conn.print_calls[0]
-    assert printer == "dymo"
+    assert printer == "dymo-label"
     assert job_title == "Label"
     assert options == {
         "media": "w162h90",
@@ -60,6 +60,26 @@ def test_print_builds_options_and_cleans_temp(printer_service):
         "copies": "2",
     }
     assert not os.path.exists(path)
+
+
+@pytest.mark.parametrize(
+    "label_size,media",
+    [
+        ("tape-6-continuous", "w18h4000"),
+        ("tape-9-continuous", "w26h4000"),
+        ("tape-12-continuous", "w35h4000"),
+        ("tape-19-continuous", "w55h4000"),
+        ("tape-24-continuous", "w68h4000"),
+    ],
+)
+def test_print_continuous_tape_uses_tape_queue(printer_service, label_size, media):
+    service, fake_conn, _ = printer_service
+
+    service.print_image(Image.new("1", (1, 1), 1), label_size=label_size)
+
+    printer, _, _, options = fake_conn.print_calls[0]
+    assert printer == "dymo-tape"
+    assert options["media"] == media
 
 
 def test_reject_invalid_label_size(printer_service):

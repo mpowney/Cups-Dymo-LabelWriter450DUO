@@ -29,9 +29,9 @@ class TestLabelGenerator:
         [
             ("11354", "w162h90"),
             ("30252", "w79h252"),
-            ("30323", "w153h286"),
-            ("30256", "w167h286"),
-            ("99012", "w252h102"),
+            ("30323", "w154h286"),
+            ("30256", "w167h288"),
+            ("99012", "w102h252"),
         ],
     )
     def test_support_all_configured_label_sizes(self, label_code, expected_cups):
