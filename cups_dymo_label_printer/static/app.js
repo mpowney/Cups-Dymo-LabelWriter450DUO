@@ -929,12 +929,22 @@
                     }
                     var jobs = s.recent_jobs || [];
                     var latestJob = jobs[0];
+                    var alerts = s.alerts || [];
                     var failedJob = latestJob && ['stopped', 'canceled', 'aborted'].indexOf(latestJob.state_name) >= 0
                         ? latestJob : null;
                     var queues = s.queues || {};
                     var stoppedQueue = Object.keys(queues).find(function (name) {
                         return Number(queues[name]['printer-state']) === 5;
                     });
+                    if (alerts.length) {
+                        var alert = alerts[0];
+                        this.printer = {
+                            ok: false,
+                            text: alert.queue + ' needs attention',
+                            detail: alert.message
+                        };
+                        return;
+                    }
                     if (failedJob) {
                         this.printer = {
                             ok: false,

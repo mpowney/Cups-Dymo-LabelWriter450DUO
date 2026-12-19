@@ -64,6 +64,16 @@ To trace a web print, follow the container output:
 docker compose logs -f cups
 ```
 
+If the tape queue reports `com.dymo.paper-size-undefine-error`, the DYMO
+driver is not receiving the tape-cassette-present bit from the printer. The
+page size is valid; insert or firmly reseat the tape cassette on the DUO's tape
+side, then cancel the waiting job and retry. Check the printer status after
+reseating it:
+
+```bash
+docker exec Cups lpstat -p dymo-tape
+```
+
 A browser print records `[print] submitting`, `[print] accepted`, or `[print] failed` in Developer Tools. Failed requests show a trace ID in the toast and `X-Print-Trace-ID` response header; match it to `trace=<id>` in the container log. The server logs request receipt, render completion, selected CUPS queue and options, job ID, and history update.
 
 To try the UI without CUPS, run `python scripts/dev_server.py`; `scripts/capture_visual.py`

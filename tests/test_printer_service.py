@@ -124,7 +124,7 @@ def test_report_printer_status_found(printer_service):
 
     status = service.get_printer_status()
 
-    assert status == {"state": "idle", "queues": {}, "recent_jobs": []}
+    assert status == {"state": "idle", "queues": {}, "alerts": [], "recent_jobs": []}
 
 
 def test_report_printer_status_missing(printer_service):
@@ -158,6 +158,30 @@ def test_status_reports_both_queues_and_failed_tape_job(printer_service):
     assert status["recent_jobs"][0]["state_name"] == "aborted"
     assert status["recent_jobs"][0]["state_reasons"] == ["filter-failed"]
     assert "raster2dymolm" in status["recent_jobs"][0]["message"]
+
+
+def test_status_explains_undefined_tape_cassette(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {
+        "dymo-label": {"printer-state": 3, "printer-state-reasons": ["none"]},
+        "dymo-tape": {
+            "printer-state": 4,
+            "printer-state-reasons": ["com.dymo.paper-size-undefine-error"],
+            "printer-state-message": "Formatting page 1.",
+        },
+    }
+
+    status = service.get_printer_status()
+
+    assert status["alerts"] == [{
+        "queue": "dymo-tape",
+        "reason": "com.dymo.paper-size-undefine-error",
+        "message": (
+            "No tape cassette is detected. Insert or reseat the DYMO tape cassette "
+            "on the tape side of the printer."
+        ),
+        "driver_message": "Formatting page 1.",
+    }]
 
 
 def test_job_summary_reports_aborted_driver_failure(printer_service):

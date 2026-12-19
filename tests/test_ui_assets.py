@@ -59,6 +59,13 @@ def test_app_js_guards_every_local_storage_access():
         assert before.rfind('try {') > before.rfind('} catch'), pos
 
 
+def test_app_js_surfaces_driver_queue_alerts():
+    js = (ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
+
+    assert 'var alerts = s.alerts || [];' in js
+    assert 'detail: alert.message' in js
+
+
 def test_legacy_web_app_directory_is_gone():
     assert not (ROOT / 'web_app').exists()
 

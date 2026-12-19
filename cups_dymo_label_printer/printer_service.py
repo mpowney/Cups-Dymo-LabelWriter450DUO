@@ -29,6 +29,21 @@ _JOB_STATES = {
     9: 'completed',
 }
 _TERMINAL_JOB_STATES = {7, 8, 9}
+_DYMO_QUEUE_ERRORS = {
+    'com.dymo.out-of-paper-error': 'Tape or labels are exhausted.',
+    'com.dymo.read-error': 'CUPS cannot read the printer status.',
+    'com.dymo.general-error': 'The printer reported a general error.',
+    'com.dymo.head-overheat-error': 'The print head is overheated.',
+    'com.dymo.slot-status-error': 'The tape or label path is blocked.',
+    'com.dymo.busy-error': 'The printer is busy.',
+    'com.dymo.paper-size-error': (
+        'The selected stock width does not match the installed tape or labels.'
+    ),
+    'com.dymo.paper-size-undefine-error': (
+        'No tape cassette is detected. Insert or reseat the DYMO tape cassette '
+        'on the tape side of the printer.'
+    ),
+}
 
 
 def orient_for_media(image: Image.Image, label_size: str) -> Image.Image:
@@ -268,6 +283,26 @@ class PrinterService:
             by_id.update(self._job_states)
         return sorted(by_id.values(), key=lambda item: item['job_id'], reverse=True)[:10]
 
+    @staticmethod
+    def queue_alerts(queues: dict[str, Any]) -> list[dict[str, Any]]:
+        """Translate DYMO driver reasons into actionable queue alerts."""
+        alerts = []
+        for name, queue in queues.items():
+            reasons = queue.get('printer-state-reasons', [])
+            if isinstance(reasons, str):
+                reasons = [reasons]
+            for reason in reasons:
+                message = _DYMO_QUEUE_ERRORS.get(reason)
+                if message:
+                    alerts.append({
+                        'queue': name,
+                        'reason': reason,
+                        'message': message,
+                        'driver_message': queue.get('printer-state-message', ''),
+                    })
+                    break
+        return alerts
+
     def get_printer_status(self) -> dict[str, Any]:
         """Get DUO queue states plus the latest observed CUPS job outcomes."""
         try:
@@ -291,6 +326,7 @@ class PrinterService:
                     queue.get('printer-state-reasons', []),
                     queue.get('printer-state-message', ''),
                 )
+            status['alerts'] = self.queue_alerts(status['queues'])
             status['recent_jobs'] = self.recent_job_states()
             return status
         except Exception as e:
