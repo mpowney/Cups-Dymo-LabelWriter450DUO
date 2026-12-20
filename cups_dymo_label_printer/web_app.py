@@ -296,10 +296,14 @@ def print_label():
 
 def _webhook_failure(error: KeptWebhookError):
     log.warning(
-        'Kept webhook trace=%s rejected code=%s',
-        getattr(g, 'print_trace_id', '-'), error.code,
+        'Kept webhook trace=%s rejected code=%s detail=%s',
+        getattr(g, 'print_trace_id', '-'), error.code, error,
     )
-    return jsonify({'success': False, 'error': error.code}), error.status
+    return jsonify({
+        'success': False,
+        'error': error.code,
+        'message': str(error),
+    }), error.status
 
 
 def _kept_template_id(config, kind: str) -> str:

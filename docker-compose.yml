@@ -3,11 +3,19 @@ services:
         build: .
         container_name: Cups
         restart: unless-stopped
-        env_file:
-            - .env
         environment:
+            CUPS_ADMIN_PASSWORD: "${CUPS_ADMIN_PASSWORD:-admin}"
             LABEL_MEMORY_FILE: "${LABEL_MEMORY_FILE:-/data/saved_labels.json}"
             LABEL_IMAGE_DIR: "${LABEL_IMAGE_DIR:-/data/images}"
+            LABEL_FONT_DIRS: "${LABEL_FONT_DIRS:-/usr/share/fonts}"
+            LABEL_MAX_UPLOAD_MB: "${LABEL_MAX_UPLOAD_MB:-5}"
+            KEPT_WEBHOOK_SECRET: "${KEPT_WEBHOOK_SECRET:-}"
+            KEPT_WEBHOOK_THING_LABEL_ID: "${KEPT_WEBHOOK_THING_LABEL_ID:-}"
+            KEPT_WEBHOOK_CONTAINER_LABEL_ID: "${KEPT_WEBHOOK_CONTAINER_LABEL_ID:-}"
+            KEPT_WEBHOOK_PLACE_LABEL_ID: "${KEPT_WEBHOOK_PLACE_LABEL_ID:-}"
+            KEPT_WEBHOOK_DELIVERY_FILE: "${KEPT_WEBHOOK_DELIVERY_FILE:-/data/kept_webhook_deliveries.sqlite3}"
+            KEPT_WEBHOOK_DELIVERY_RETENTION: "${KEPT_WEBHOOK_DELIVERY_RETENTION:-10000}"
+            LOG_LEVEL: "${LOG_LEVEL:-INFO}"
         volumes:
             - ./data:/data
         ports:

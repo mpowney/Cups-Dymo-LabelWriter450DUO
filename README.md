@@ -112,7 +112,7 @@ drives it in a browser and writes screenshots to the git-ignored `scripts/tmp/vi
    cd python-Cups-Dymo-LabelWriter450
    ```
 
-2. Create environment file:
+2. Optionally create an environment file to override the defaults:
 
    ```bash
    cp .env.example .env
@@ -161,7 +161,14 @@ expands one saved design for the incoming kind, generates a QR code for
    be copied and used for more than one kind.
 3. In **Saved Labels**, use **Copy ID** and put the IDs into the corresponding
    `KEPT_WEBHOOK_*_LABEL_ID` environment variables.
-4. Set `KEPT_WEBHOOK_SECRET` to a long random value and restart the container.
+4. Generate a long random secret on Linux:
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+   Set `KEPT_WEBHOOK_SECRET` in `.env` to the generated value, then restart the
+   container.
 5. In Kept, open **Location settings → Label webhook**:
    - Webhook address: `https://labels.example.com/webhooks/kept/label`
    - Header name: leave empty

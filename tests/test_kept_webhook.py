@@ -153,6 +153,25 @@ def test_bind_template_expands_text_lists_nulls_and_qr():
     assert template.blocks[0].text.startswith('{{name}}')
 
 
+@pytest.mark.parametrize('value,placeholder', [
+    (payload(details={**payload()['details'], 'purchase': None}),
+     'details.purchase.purchased_on'),
+    (payload('place'), 'details.brand'),
+])
+def test_bind_template_renders_unavailable_known_fields_as_blank(
+        value, placeholder):
+    template = LabelDoc.from_json({
+        'blocks': [{
+            'type': 'text',
+            'text': f'before{{{{{placeholder}}}}}after',
+        }],
+    })
+
+    bound = bind_template(template, value)
+
+    assert bound.blocks[0].text == 'beforeafter'
+
+
 def test_bind_template_rejects_unknown_placeholders():
     template = LabelDoc.from_json({
         'blocks': [{'type': 'text', 'text': '{{secret}}'}],

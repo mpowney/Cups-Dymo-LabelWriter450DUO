@@ -243,10 +243,14 @@ def _field(payload: dict, path: str) -> Any:
         )
     value: Any = payload
     for part in path.split('.'):
-        if not isinstance(value, dict) or part not in value:
+        if value is None or (
+            isinstance(value, dict) and part not in value
+        ):
+            return None
+        if not isinstance(value, dict):
             raise KeptWebhookError(
                 'unknown_placeholder',
-                f'Unknown Kept placeholder: {path}',
+                f'Kept placeholder is not printable: {path}',
                 422,
             )
         value = value[part]
