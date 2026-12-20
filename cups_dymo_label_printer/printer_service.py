@@ -45,8 +45,9 @@ _DYMO_QUEUE_ERRORS = {
         'The selected stock width does not match the installed tape or labels.'
     ),
     'com.dymo.paper-size-undefine-error': (
-        'No tape cassette is detected. Insert or reseat the DYMO tape cassette '
-        'on the tape side of the printer.'
+        'The driver cannot determine the installed tape width. Check that a '
+        'tape cassette is fully seated and its tape is fed correctly, then '
+        'check the USB connection and printer status.'
     ),
 }
 

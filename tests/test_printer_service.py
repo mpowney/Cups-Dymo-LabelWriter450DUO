@@ -189,8 +189,9 @@ def test_status_explains_undefined_tape_cassette(printer_service):
         "queue": "dymo-tape",
         "reason": "com.dymo.paper-size-undefine-error",
         "message": (
-            "No tape cassette is detected. Insert or reseat the DYMO tape cassette "
-            "on the tape side of the printer."
+            "The driver cannot determine the installed tape width. Check that a "
+            "tape cassette is fully seated and its tape is fed correctly, then "
+            "check the USB connection and printer status."
         ),
         "driver_message": "Formatting page 1.",
     }]

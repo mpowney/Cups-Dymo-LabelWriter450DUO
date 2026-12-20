@@ -65,10 +65,14 @@ docker compose logs -f cups
 ```
 
 If the tape queue reports `com.dymo.paper-size-undefine-error`, the DYMO
-driver is not receiving the tape-cassette-present bit from the printer. The
-page size is valid; insert or firmly reseat the tape cassette on the DUO's tape
-side, then cancel the waiting job and retry. Check the printer status after
-reseating it:
+driver cannot determine which tape cassette width is installed. The configured
+page sizes are valid; this is different from `com.dymo.paper-size-error`, which
+indicates that the requested width does not match the detected cassette.
+Check that the cassette is fully seated and its tape is fed correctly. A dirty
+or damaged cassette sensor/contact, a USB status-read problem, or stale CUPS
+state can produce the same reason. After correcting the physical issue, use
+**Flush jobs** to re-enable the queue and resume pending work. Check the status
+with:
 
 ```bash
 docker exec Cups lpstat -p dymo-tape
