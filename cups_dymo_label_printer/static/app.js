@@ -1022,11 +1022,14 @@
             },
 
             flushQueue: function (queue) {
-                if (this.queues.busy || !queue.jobs.length) { return; }
+                if (this.queues.busy) { return; }
                 var count = queue.jobs.length;
+                var message = count
+                    ? 'Re-enable the queue and resume ' + count +
+                        (count === 1 ? ' pending print job?' : ' pending print jobs?')
+                    : 'Re-enable the queue and make it ready for pending print jobs?';
                 this.askConfirm('Flush ' + queue.name + '?',
-                    'Re-enable the queue and resume ' + count +
-                        (count === 1 ? ' pending print job?' : ' pending print jobs?'),
+                    message,
                     'Flush jobs', this.doFlushQueue.bind(this, queue.name));
             },
 

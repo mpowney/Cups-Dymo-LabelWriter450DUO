@@ -412,7 +412,7 @@
                             <p class="muted" x-show="queue.state_message" x-text="queue.state_message"></p>
                         </div>
                         <button type="button" class="btn" data-testid="queue-clear"
-                                :disabled="queues.busy || !queue.jobs.length"
+                                :disabled="queues.busy"
                                 @click="flushQueue(queue)">Flush jobs</button>
                     </div>
 
