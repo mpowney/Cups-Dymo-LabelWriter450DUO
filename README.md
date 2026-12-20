@@ -4,6 +4,8 @@ A web-based label and tape printing solution for the Dymo LabelWriter 450 DUO us
 
 ## Features
 
+### Label designer and printing
+
 - 🎨 One web designer: live preview inside the label, in-place editing, fonts, images and icons, history with stars
 - 📏 Existing label stocks plus 6, 9, 12, 19, and 24 mm continuous tape
 - 📐 Continuous tape surfaces up to the DUO driver's 4,000-point (about 1.4 m) page limit
@@ -12,6 +14,17 @@ A web-based label and tape printing solution for the Dymo LabelWriter 450 DUO us
 - 🖨️ Multiple copy printing
 - 🐳 Fully containerized with Docker
 - 🔒 Secure CUPS admin authentication
+
+### Kept integration
+
+[Kept Inventory](https://github.com/keptinventory/kept) can send label-print requests to this service via a webhook. **Saved Labels** are used as templates for different Kept things (places, 
+containers, things). A webhook call provides the _thing_ data and a label is printed without requiring the user to open a 
+browser print dialog.
+
+- 🗃️ Saved Labels for reusable designs and independent thing, container, and place label layouts
+- 🔗 Kept `label.print` webhook integration with signed-request validation and template placeholders
+- 📱 Locally generated Kept QR codes from `label_url`
+- 🧪 Non-printing Kept webhook tests, delivery deduplication, and copy-count support
 
 ## Architecture
 
