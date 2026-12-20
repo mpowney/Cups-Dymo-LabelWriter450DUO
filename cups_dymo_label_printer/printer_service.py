@@ -7,6 +7,7 @@ Handles communication with CUPS for printing labels.
 import logging
 import os
 import re
+import signal
 import tempfile
 import threading
 import time
@@ -349,7 +350,7 @@ class PrinterService:
         return canceled
 
     def flush_queue(self, queue_name: str) -> list[int]:
-        """Enable a CUPS queue and accept jobs so pending work can resume."""
+        """Restart CUPS so startup recreates its queues and releases pending jobs."""
         try:
             printers = self.connection.getPrinters()
         except Exception as e:
@@ -371,15 +372,29 @@ class PrinterService:
         ]
 
         try:
-            self.connection.enablePrinter(queue_name)
-            self.connection.acceptJobs(queue_name)
-            log.info(
-                'cups queue: flushed queue=%s pending_jobs=%s',
-                queue_name, pending,
-            )
-        except Exception as e:
-            log.exception('cups queue: flush failed queue=%s', queue_name)
-            raise RuntimeError(f'Failed to flush CUPS queue: {str(e)}') from e
+            cupsd_pid = int(os.environ['CUPSD_PID'])
+        except (KeyError, ValueError) as e:
+            raise RuntimeError(
+                'Cannot restart CUPS because its process ID is unavailable'
+            ) from e
+        if cupsd_pid <= 1:
+            raise RuntimeError('Cannot restart CUPS with an invalid process ID')
+
+        def restart_cups():
+            try:
+                os.kill(cupsd_pid, signal.SIGTERM)
+                log.warning(
+                    'cups queue: stopped CUPS for flush queue=%s pending_jobs=%s',
+                    queue_name, pending,
+                )
+            except ProcessLookupError:
+                log.warning('cups queue: CUPS process already stopped pid=%s', cupsd_pid)
+            except Exception:
+                log.exception('cups queue: failed to stop CUPS pid=%s', cupsd_pid)
+
+        timer = threading.Timer(0.5, restart_cups)
+        timer.daemon = True
+        timer.start()
         return pending
 
     def recent_job_states(self) -> list[dict[str, Any]]:

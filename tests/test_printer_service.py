@@ -293,36 +293,53 @@ def test_clear_queue_surfaces_cups_cancellation_failure(printer_service):
         service.clear_queue("dymo-label")
 
 
-def test_flush_queue_enables_and_accepts_jobs_without_canceling(printer_service):
-    service, fake_conn, _ = printer_service
+def test_flush_queue_restarts_cups_without_canceling_jobs(printer_service, monkeypatch):
+    service, fake_conn, ps = printer_service
     fake_conn.printers = {"dymo-label": {}, "dymo-tape": {}}
     fake_conn.jobs = {
         20: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
         21: {"job-printer-uri": "ipp://localhost/printers/dymo-tape"},
     }
+    timers = []
+    kills = []
+
+    class FakeTimer:
+        def __init__(self, delay, callback):
+            self.delay = delay
+            self.callback = callback
+            self.daemon = False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+    monkeypatch.setenv("CUPSD_PID", "1234")
+    monkeypatch.setattr(ps.threading, "Timer", FakeTimer)
+    monkeypatch.setattr(ps.os, "kill", lambda pid, sig: kills.append((pid, sig)))
 
     flushed = service.flush_queue("dymo-label")
 
     assert flushed == [20]
-    assert fake_conn.enabled == ["dymo-label"]
-    assert fake_conn.accepted == ["dymo-label"]
+    assert len(timers) == 1
+    assert timers[0].delay == 0.5
+    assert timers[0].daemon is True
+    timers[0].callback()
+    assert kills == [(1234, ps.signal.SIGTERM)]
     assert fake_conn.cancel_calls == []
 
 
-def test_flush_queue_surfaces_cups_enable_failure(printer_service):
+def test_flush_queue_requires_cups_process_id(printer_service, monkeypatch):
     service, fake_conn, _ = printer_service
     fake_conn.printers = {"dymo-label": {}}
     fake_conn.jobs = {
         22: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
     }
+    monkeypatch.delenv("CUPSD_PID", raising=False)
 
-    def fail_enable(_queue_name):
-        raise RuntimeError("printer offline")
-
-    fake_conn.enablePrinter = fail_enable
-
-    with pytest.raises(RuntimeError, match="printer offline"):
+    with pytest.raises(RuntimeError, match="process ID is unavailable"):
         service.flush_queue("dymo-label")
+
+    assert fake_conn.cancel_calls == []
 
 
 @pytest.mark.parametrize(

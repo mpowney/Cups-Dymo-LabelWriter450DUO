@@ -1024,10 +1024,12 @@
             flushQueue: function (queue) {
                 if (this.queues.busy) { return; }
                 var count = queue.jobs.length;
-                var message = count
-                    ? 'Re-enable the queue and resume ' + count +
-                        (count === 1 ? ' pending print job?' : ' pending print jobs?')
-                    : 'Re-enable the queue and make it ready for pending print jobs?';
+                var message = 'Restart CUPS and the label server to clear stale printer state' +
+                    (count
+                        ? ' and resume ' + count +
+                            (count === 1 ? ' pending print job.' : ' pending print jobs.')
+                        : '.') +
+                    ' The page will be briefly unavailable.';
                 this.askConfirm('Flush ' + queue.name + '?',
                     message,
                     'Flush jobs', this.doFlushQueue.bind(this, queue.name));
@@ -1040,9 +1042,11 @@
                         '/queues/' + encodeURIComponent(queueName) + '/flush',
                         jsonRequest('POST')
                     );
-                    this.toast('success', 'Flushed ' + body.flushed.length +
-                        (body.flushed.length === 1 ? ' job through ' : ' jobs through ') + queueName);
-                    await this.loadQueues();
+                    this.toast('success', 'Restarting CUPS to flush ' + queueName +
+                        (body.flushed.length
+                            ? ' and resume ' + body.flushed.length +
+                                (body.flushed.length === 1 ? ' pending job.' : ' pending jobs.')
+                            : '.'));
                 } catch (e) {
                     this.toast('error', 'Could not flush ' + queueName + ': ' + e.message);
                     await this.loadQueues();

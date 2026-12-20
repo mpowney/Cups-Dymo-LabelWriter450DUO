@@ -72,7 +72,7 @@ echo "Finished Setup! XD"
 
 # Start Flask web server in background
 echo "Starting Label Web Interface on port 5000..."
-cd /app && python3 -u -m cups_dymo_label_printer.web_app &
+cd /app && CUPSD_PID="$CUPSD_PID" python3 -u -m cups_dymo_label_printer.web_app &
 
 # Keep the container running while CUPS remains attached to container logs.
 wait "$CUPSD_PID"

@@ -197,11 +197,12 @@ def test_flush_queue_jobs_returns_resumed_ids(app_client, monkeypatch):
 
     response = client.post("/queues/dymo-tape/flush")
 
-    assert response.status_code == 200
+    assert response.status_code == 202
     assert response.get_json() == {
         "success": True,
         "queue": "dymo-tape",
         "flushed": [41, 42],
+        "restarting": True,
     }
     assert stub.flushed == ["dymo-tape"]
 

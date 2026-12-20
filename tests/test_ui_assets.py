@@ -81,6 +81,13 @@ def test_app_js_flushes_pending_jobs_without_canceling_them():
     assert "jsonRequest('POST')" in js
     assert "'/jobs'," not in js
     assert 'if (this.queues.busy) { return; }' in js
+    assert "Restart CUPS and the label server" in js
+
+
+def test_startup_exports_cups_pid_to_web_app():
+    setup = (ROOT / 'setup.sh').read_text()
+
+    assert 'CUPSD_PID="$CUPSD_PID" python3' in setup
 
 
 def test_app_js_guards_every_local_storage_access():

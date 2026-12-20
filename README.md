@@ -70,9 +70,10 @@ page sizes are valid; this is different from `com.dymo.paper-size-error`, which
 indicates that the requested width does not match the detected cassette.
 Check that the cassette is fully seated and its tape is fed correctly. A dirty
 or damaged cassette sensor/contact, a USB status-read problem, or stale CUPS
-state can produce the same reason. After correcting the physical issue, use
-**Flush jobs** to re-enable the queue and resume pending work. Check the status
-with:
+state can produce the same reason. **Flush jobs** performs the same CUPS restart
+triggered by a container restart, so pending jobs are preserved and the queue
+is recreated by the startup process. The web interface is briefly unavailable
+while the container comes back. Check the status with:
 
 ```bash
 docker exec Cups lpstat -p dymo-tape
