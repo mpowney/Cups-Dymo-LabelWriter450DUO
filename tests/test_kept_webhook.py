@@ -134,18 +134,21 @@ def test_bind_template_expands_text_lists_nulls_and_qr():
         'label_size': '11354',
         'copies': 99,
         'blocks': [
-            {'type': 'text', 'text': '{{name}}\n{{path}} / {{details.brand}}'},
+            {
+                'type': 'text',
+                'text': '{{name}}\n{{path}} / {{details.brand}}\n{{short_code}}',
+            },
             {'type': 'text', 'text': '{{details.model}}\n{{own_codes}}'},
             {'type': 'image', 'src': 'qr:{{label_url}}', 'width_mm': 20},
         ],
     })
-    value = payload()
+    value = payload(short_code='S04184')
     value['details']['model'] = None
     bound = bind_template(template, value)
 
     assert isinstance(bound.blocks[0], TextBlock)
     assert bound.blocks[0].text == (
-        'Cordless drill\nHome / Garage / Shelf 2 / ExampleBrand')
+        'Cordless drill\nHome / Garage / Shelf 2 / ExampleBrand\nS04-184')
     assert bound.blocks[1].text == '\nG-03'
     assert isinstance(bound.blocks[2], ImageBlock)
     assert bound.blocks[2].src == 'qr:https://kept.example/l/K7D2QX'

@@ -261,6 +261,9 @@ def _field_text(payload: dict, path: str) -> str:
     value = _field(payload, path)
     if value is None:
         return ''
+    if path == 'short_code':
+        text = str(value)
+        return f'{text[:3]}-{text[-3:]}'
     if isinstance(value, bool):
         return 'true' if value else 'false'
     if isinstance(value, list):
