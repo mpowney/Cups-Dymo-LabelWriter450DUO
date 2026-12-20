@@ -59,6 +59,8 @@ def _start_print_trace():
     if (request.path == '/print' or request.path.endswith('/print')
             or request.path == '/webhooks/kept/label'):
         g.print_trace_id = uuid4().hex[:12]
+        g.request_received_at = datetime.now(timezone.utc).isoformat(
+            timespec='milliseconds').replace('+00:00', 'Z')
         log.info(
             'print request: received trace=%s path=%s content_length=%s',
             g.print_trace_id, request.path, request.content_length,
@@ -69,6 +71,36 @@ def _start_print_trace():
 def _finish_print_trace(response):
     trace_id = getattr(g, 'print_trace_id', None)
     if trace_id:
+        if request.path == '/webhooks/kept/label':
+            body = response.get_json(silent=True) or {}
+            completed_at = datetime.now(timezone.utc).isoformat(
+                timespec='milliseconds').replace('+00:00', 'Z')
+            try:
+                delivery_store.record_job({
+                    'id': trace_id,
+                    'delivery': request.headers.get('Kept-Delivery'),
+                    'event': request.headers.get('Kept-Event'),
+                    'kind': getattr(g, 'webhook_kind', None),
+                    'name': getattr(g, 'webhook_name', None),
+                    'http_status': response.status_code,
+                    'success': response.status_code < 400
+                    and body.get('success') is not False,
+                    'error': body.get('error'),
+                    'message': body.get('message') or body.get('warning')
+                    or getattr(g, 'webhook_error_message', None)
+                    or (body.get('error') if body.get('success') is False
+                        else None),
+                    'job_id': body.get('job_id'),
+                    'replayed': body.get('replayed', False),
+                    'test': body.get('test', False),
+                    'created_at': g.request_received_at,
+                    'completed_at': completed_at,
+                })
+            except DeliveryStoreError:
+                log.exception(
+                    'Kept webhook trace=%s result could not be recorded',
+                    trace_id,
+                )
         response.headers['X-Print-Trace-ID'] = trace_id
         log.info(
             'print request: completed trace=%s status=%s',
@@ -343,6 +375,8 @@ def kept_label_webhook():
         verify_signature(
             config.secret, request.headers.get('Kept-Signature'), raw_body)
         payload = parse_payload(raw_body)
+        g.webhook_kind = payload['kind']
+        g.webhook_name = payload['name']
         test_header = request.headers.get('Kept-Test')
         if test_header not in (None, 'true'):
             raise KeptWebhookError(
@@ -412,6 +446,7 @@ def kept_label_webhook():
             job_id = int(response_body['job_id'])
         except RuntimeError as error:
             delivery_store.abandon(delivery)
+            g.webhook_error_message = str(error)
             log.error(
                 'Kept webhook trace=%s CUPS submission failed: %s',
                 g.print_trace_id, error,
@@ -441,6 +476,23 @@ def printer_status():
     """Get the current printer status."""
     status = printer_service.get_printer_status()
     return jsonify(status)
+
+
+@app.route('/webhook-jobs', methods=['GET'])
+def list_webhook_jobs():
+    """List received Kept webhook jobs, most recent first."""
+    try:
+        return jsonify({
+            'success': True,
+            'jobs': delivery_store.list_jobs(),
+        })
+    except DeliveryStoreError as error:
+        log.exception('Could not load Kept webhook jobs')
+        return jsonify({
+            'success': False,
+            'error': 'webhook_jobs_failed',
+            'message': str(error),
+        }), 503
 
 
 def _with_flat_fields(labels: list) -> list:

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import importlib
 import json
+import os
 import time
 
 import pytest
@@ -357,8 +358,62 @@ def test_cups_failure_is_non_2xx_and_delivery_can_retry(monkeypatch, tmp_path):
         '/webhooks/kept/label', data=raw, headers=headers(raw, 'evt_retry'))
 
     assert response.status_code == 503
+    [job] = client.get('/webhook-jobs').get_json()['jobs']
+    assert job['error'] == 'printer_failed'
+    assert job['message'] == 'printer down'
     assert web_app.delivery_store.claim(
         'evt_retry',
         web_app.delivery_store.body_hash(raw),
         '2026-12-20T00:00:00.000Z',
     ) is None
+
+
+def test_webhook_jobs_include_detailed_failure_and_success(
+        monkeypatch, tmp_path):
+    client, web_app = _load(monkeypatch, tmp_path)
+    _configure(monkeypatch, _saved_templates(web_app))
+    invalid = raw_payload(payload(copies=0))
+
+    failed = client.post(
+        '/webhooks/kept/label', data=invalid,
+        headers=headers(invalid, 'evt_invalid'),
+    )
+    valid = raw_payload()
+    succeeded = client.post(
+        '/webhooks/kept/label', data=valid,
+        headers=headers(valid, 'evt_success'),
+    )
+
+    response = client.get('/webhook-jobs')
+    jobs = response.get_json()['jobs']
+
+    assert failed.status_code == 422
+    assert succeeded.status_code == 200
+    assert response.status_code == 200
+    assert [job['delivery'] for job in jobs] == [
+        'evt_success', 'evt_invalid',
+    ]
+    assert jobs[0]['success'] is True
+    assert jobs[0]['name'] == 'Cordless drill'
+    assert jobs[0]['job_id'] == 77
+    assert jobs[1]['success'] is False
+    assert jobs[1]['http_status'] == 422
+    assert jobs[1]['error'] == 'invalid_payload'
+    assert 'at least 1' in jobs[1]['message']
+
+
+def test_webhook_jobs_are_persisted_across_store_instances(
+        monkeypatch, tmp_path):
+    client, web_app = _load(monkeypatch, tmp_path)
+    _configure(monkeypatch, _saved_templates(web_app))
+    raw = raw_payload()
+
+    client.post(
+        '/webhooks/kept/label', data=raw,
+        headers=headers(raw, 'evt_persisted'),
+    )
+
+    store = KeptDeliveryStore(os.environ['KEPT_WEBHOOK_DELIVERY_FILE'])
+    [job] = store.list_jobs()
+    assert job['delivery'] == 'evt_persisted'
+    assert job['http_status'] == 200

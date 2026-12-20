@@ -69,19 +69,26 @@ def test_tape_box_width_placeholder_describes_natural_sizing():
     assert ':placeholder="boxWidthPlaceholder()"' in html
 
 
-def test_page_has_three_ordered_tabs_and_queue_controls(client):
+def test_page_has_four_ordered_tabs_and_job_controls(client):
     html = client.get('/').get_data(as_text=True)
     designer = html.index('data-testid="tab-designer"')
     saved = html.index('data-testid="tab-saved"')
     queues = html.index('data-testid="tab-queues"')
+    webhooks = html.index('data-testid="tab-webhooks"')
 
-    assert designer < saved < queues
+    assert designer < saved < queues < webhooks
     assert 'data-testid="queues-refresh"' in html
     assert 'data-testid="queue-clear"' in html
     assert ':disabled="queues.busy"' in html
     assert '@click="flushQueue(queue)"' in html
     assert '>Flush jobs</button>' in html
-    assert 'panel-designer' in html and 'panel-saved' in html and 'panel-queues' in html
+    assert 'data-testid="webhooks-refresh"' in html
+    assert 'data-testid="webhook-jobs"' in html
+    assert 'x-text="webhookStatus(job)"' in html
+    assert 'x-text="job.message"' in html
+    assert all(panel in html for panel in (
+        'panel-designer', 'panel-saved', 'panel-queues', 'panel-webhooks',
+    ))
 
 
 def test_app_js_flushes_pending_jobs_without_canceling_them():

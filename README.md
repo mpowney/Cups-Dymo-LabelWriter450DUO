@@ -296,6 +296,7 @@ poetry run pytest --cov=cups_dymo_label_printer
 - `POST /print` - Print label
 - `GET /status` - Printer status
 - `POST /webhooks/kept/label` - Signed Kept `label.print` receiver
+- `GET /webhook-jobs` - Received Kept webhook jobs, newest first
 
 ## Security Notes
 

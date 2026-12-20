@@ -28,6 +28,10 @@
                     data-testid="tab-queues" aria-controls="panel-queues"
                     :aria-selected="activeTab === 'queues' ? 'true' : 'false'"
                     @click="switchTab('queues')">Print Queue</button>
+            <button type="button" class="tab" role="tab" id="tab-webhooks"
+                    data-testid="tab-webhooks" aria-controls="panel-webhooks"
+                    :aria-selected="activeTab === 'webhooks' ? 'true' : 'false'"
+                    @click="switchTab('webhooks')">Webhook Jobs</button>
         </nav>
     </header>
 
@@ -449,6 +453,59 @@
                         </template>
                         <p class="muted" x-show="!queue.jobs.length">No active jobs.</p>
                     </div>
+                </article>
+            </template>
+        </div>
+    </section>
+
+    <section class="webhook-panel" id="panel-webhooks" role="tabpanel"
+             aria-labelledby="tab-webhooks" data-testid="webhook-jobs"
+             x-show="activeTab === 'webhooks'" x-cloak>
+        <div class="queue-head">
+            <div>
+                <h2>Webhook Jobs</h2>
+                <p class="muted">All received Kept webhook calls, most recent first.</p>
+            </div>
+            <button type="button" class="btn" data-testid="webhooks-refresh"
+                    :disabled="webhookJobs.loading" @click="loadWebhookJobs()">
+                <span x-show="webhookJobs.loading" x-cloak>Refreshing...</span>
+                <span x-show="!webhookJobs.loading">Refresh</span>
+            </button>
+        </div>
+
+        <p class="alert" role="alert" x-show="webhookJobs.error" x-cloak
+           x-text="webhookJobs.error"></p>
+        <p class="muted" data-testid="webhooks-empty"
+           x-show="!webhookJobs.items.length && !webhookJobs.loading && !webhookJobs.error" x-cloak>
+            No webhook calls have been received yet.
+        </p>
+
+        <div class="webhook-list">
+            <template x-for="job in webhookJobs.items" :key="job.id">
+                <article class="webhook-job" :class="{ failed: !job.success }">
+                    <div class="webhook-job-head">
+                        <div>
+                            <strong x-text="job.name || job.delivery || ('Webhook ' + job.id)"></strong>
+                            <p class="muted">
+                                <span x-text="formatWebhookTime(job.created_at)"></span>
+                                <span x-show="job.kind" x-text="' - ' + job.kind"></span>
+                                <span x-show="job.delivery"
+                                      x-text="' - ' + job.delivery"></span>
+                            </p>
+                        </div>
+                        <span class="webhook-status"
+                              :class="job.success ? 'ok' : 'err'"
+                              x-text="webhookStatus(job)"></span>
+                    </div>
+                    <p class="webhook-detail" x-show="job.message" x-text="job.message"></p>
+                    <dl class="webhook-meta">
+                        <div><dt>Event</dt><dd x-text="job.event || 'Unknown'"></dd></div>
+                        <div><dt>HTTP</dt><dd x-text="job.http_status"></dd></div>
+                        <div x-show="job.error"><dt>Error</dt><dd x-text="job.error"></dd></div>
+                        <div x-show="job.job_id"><dt>Print job</dt><dd x-text="job.job_id"></dd></div>
+                        <div x-show="job.test"><dt>Mode</dt><dd>Test</dd></div>
+                        <div x-show="job.replayed"><dt>Mode</dt><dd>Replay</dd></div>
+                    </dl>
                 </article>
             </template>
         </div>

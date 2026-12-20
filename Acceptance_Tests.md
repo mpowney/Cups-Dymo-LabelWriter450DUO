@@ -274,6 +274,13 @@ These scenarios describe the expected, user-visible behaviors of the LabelWriter
 - Then the receiver returns 2xx without a second CUPS job
 - And reuse of the same delivery ID with a different body is rejected
 
+### Should show received webhook jobs and detailed failures
+
+- Given Kept webhook calls have been accepted or rejected by the label service
+- When the operator opens **Webhook Jobs**
+- Then every received call is listed with the newest first
+- And failed calls show their HTTP status, error code and detailed message
+
 ## Container / Runtime
 
 ### Should start Flask and CUPS with configured admin password

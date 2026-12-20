@@ -63,6 +63,26 @@ class KeptDeliveryStore:
                     )
                     '''
                 )
+                connection.execute(
+                    '''
+                    CREATE TABLE IF NOT EXISTS webhook_jobs (
+                        id TEXT PRIMARY KEY,
+                        delivery TEXT,
+                        event TEXT,
+                        kind TEXT,
+                        name TEXT,
+                        http_status INTEGER NOT NULL,
+                        success INTEGER NOT NULL,
+                        error TEXT,
+                        message TEXT,
+                        job_id INTEGER,
+                        replayed INTEGER NOT NULL DEFAULT 0,
+                        test INTEGER NOT NULL DEFAULT 0,
+                        created_at TEXT NOT NULL,
+                        completed_at TEXT NOT NULL
+                    )
+                    '''
+                )
         except sqlite3.Error as exc:
             raise DeliveryStoreError(
                 f'Could not initialize Kept delivery ledger: {exc}') from exc
@@ -151,3 +171,83 @@ class KeptDeliveryStore:
         except sqlite3.Error as exc:
             raise DeliveryStoreError(
                 f'Could not abandon Kept delivery: {exc}') from exc
+
+    def record_job(
+        self,
+        job: dict,
+    ) -> None:
+        """Persist the final result of one received webhook request."""
+        self._ensure_initialized()
+        try:
+            with self._transaction() as connection:
+                connection.execute(
+                    '''
+                    INSERT INTO webhook_jobs (
+                        id, delivery, event, kind, name, http_status, success,
+                        error, message, job_id, replayed, test, created_at,
+                        completed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''',
+                    (
+                        job['id'],
+                        job.get('delivery'),
+                        job.get('event'),
+                        job.get('kind'),
+                        job.get('name'),
+                        job['http_status'],
+                        int(job['success']),
+                        job.get('error'),
+                        job.get('message'),
+                        job.get('job_id'),
+                        int(job.get('replayed', False)),
+                        int(job.get('test', False)),
+                        job['created_at'],
+                        job['completed_at'],
+                    ),
+                )
+                limit = self._retention_limit()
+                connection.execute(
+                    '''
+                    DELETE FROM webhook_jobs
+                    WHERE rowid IN (
+                        SELECT rowid FROM webhook_jobs
+                        ORDER BY created_at DESC, rowid DESC
+                        LIMIT -1 OFFSET ?
+                    )
+                    ''',
+                    (limit,),
+                )
+        except sqlite3.Error as exc:
+            raise DeliveryStoreError(
+                f'Could not record Kept webhook job: {exc}') from exc
+
+    def list_jobs(self) -> list[dict]:
+        """Return recorded webhook jobs, most recent first."""
+        self._ensure_initialized()
+        try:
+            with self._transaction() as connection:
+                rows = connection.execute(
+                    '''
+                    SELECT id, delivery, event, kind, name, http_status, success,
+                           error, message, job_id, replayed, test, created_at,
+                           completed_at
+                    FROM webhook_jobs
+                    ORDER BY created_at DESC, rowid DESC
+                    '''
+                ).fetchall()
+            keys = (
+                'id', 'delivery', 'event', 'kind', 'name', 'http_status',
+                'success', 'error', 'message', 'job_id', 'replayed', 'test',
+                'created_at', 'completed_at',
+            )
+            return [
+                {
+                    key: bool(value) if key in ('success', 'replayed', 'test')
+                    else value
+                    for key, value in zip(keys, row)
+                }
+                for row in rows
+            ]
+        except sqlite3.Error as exc:
+            raise DeliveryStoreError(
+                f'Could not list Kept webhook jobs: {exc}') from exc

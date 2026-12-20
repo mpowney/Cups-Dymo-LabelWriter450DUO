@@ -102,6 +102,9 @@
             queues: {
                 items: [], loading: false, busy: false, error: '', seq: 0
             },
+            webhookJobs: {
+                items: [], loading: false, error: '', seq: 0
+            },
 
             /* ---- lifecycle ---- */
 
@@ -936,10 +939,11 @@
             },
 
             switchTab: function (tab) {
-                if (['designer', 'saved', 'queues'].indexOf(tab) < 0) { return; }
+                if (['designer', 'saved', 'queues', 'webhooks'].indexOf(tab) < 0) { return; }
                 this.activeTab = tab;
                 if (tab === 'saved') { this.loadHistory(); }
                 if (tab === 'queues') { this.loadQueues(); }
+                if (tab === 'webhooks') { this.loadWebhookJobs(); }
             },
 
             /* ---- status and toasts ---- */
@@ -1060,6 +1064,40 @@
                 } finally {
                     this.queues.busy = false;
                 }
+            },
+
+            /* ---- webhook jobs ---- */
+
+            async loadWebhookJobs() {
+                var jobs = this.webhookJobs;
+                var seq = ++jobs.seq;
+                jobs.loading = true;
+                try {
+                    var body = await api('/webhook-jobs');
+                    if (seq !== jobs.seq) { return; }
+                    jobs.items = body.jobs;
+                    jobs.error = '';
+                } catch (e) {
+                    if (seq === jobs.seq) {
+                        jobs.error = 'Could not load webhook jobs: ' + e.message;
+                    }
+                } finally {
+                    if (seq === jobs.seq) { jobs.loading = false; }
+                }
+            },
+
+            webhookStatus: function (job) {
+                if (!job.success) {
+                    return 'Failed (' + job.http_status + ')';
+                }
+                if (job.replayed) { return 'Replayed'; }
+                if (job.test) { return 'Test passed'; }
+                return 'Printed';
+            },
+
+            formatWebhookTime: function (timestamp) {
+                var date = new Date(timestamp);
+                return isNaN(date.getTime()) ? timestamp : date.toLocaleString();
             },
 
             /* ---- history ---- */
