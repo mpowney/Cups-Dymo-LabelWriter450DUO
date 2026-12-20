@@ -14,6 +14,7 @@ class _StubPrinterService:
         self.status_payload = {"state": "idle"}
         self.queue_payload = []
         self.canceled = []
+        self.flushed = []
         self.calls = []
 
     def print_image(self, image, label_size, copies=1, job_title="Label"):
@@ -30,6 +31,10 @@ class _StubPrinterService:
 
     def clear_queue(self, queue_name):
         self.canceled.append(queue_name)
+        return [41, 42]
+
+    def flush_queue(self, queue_name):
+        self.flushed.append(queue_name)
         return [41, 42]
 
 
@@ -183,6 +188,22 @@ def test_clear_queue_jobs_returns_canceled_ids(app_client, monkeypatch):
         "canceled": [41, 42],
     }
     assert stub.canceled == ["dymo-tape"]
+
+
+def test_flush_queue_jobs_returns_resumed_ids(app_client, monkeypatch):
+    client, web_app = app_client
+    stub = _StubPrinterService()
+    monkeypatch.setattr(web_app, "printer_service", stub)
+
+    response = client.post("/queues/dymo-tape/flush")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "success": True,
+        "queue": "dymo-tape",
+        "flushed": [41, 42],
+    }
+    assert stub.flushed == ["dymo-tape"]
 
 
 def _label_payload(text: str):

@@ -68,7 +68,17 @@ def test_page_has_three_ordered_tabs_and_queue_controls(client):
     assert designer < saved < queues
     assert 'data-testid="queues-refresh"' in html
     assert 'data-testid="queue-clear"' in html
+    assert '@click="flushQueue(queue)"' in html
+    assert '>Flush jobs</button>' in html
     assert 'panel-designer' in html and 'panel-saved' in html and 'panel-queues' in html
+
+
+def test_app_js_flushes_pending_jobs_without_canceling_them():
+    js = (ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
+
+    assert "encodeURIComponent(queueName) + '/flush'" in js
+    assert "jsonRequest('POST')" in js
+    assert "'/jobs'," not in js
 
 
 def test_app_js_guards_every_local_storage_access():

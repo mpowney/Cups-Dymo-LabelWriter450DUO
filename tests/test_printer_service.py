@@ -22,6 +22,8 @@ def printer_service(monkeypatch):
             self.printers = {"dymo": {"status": "ready"}}
             self.jobs = {}
             self.cancel_calls = []
+            self.enabled = []
+            self.accepted = []
             self.job_attributes = {
                 123: {
                     "job-state": 9,
@@ -48,6 +50,12 @@ def printer_service(monkeypatch):
 
         def cancelJob(self, job_id):
             self.cancel_calls.append(job_id)
+
+        def enablePrinter(self, queue_name):
+            self.enabled.append(queue_name)
+
+        def acceptJobs(self, queue_name):
+            self.accepted.append(queue_name)
 
     fake_conn = FakeConnection()
     fake_module = _fake_cups_module(fake_conn)
@@ -282,6 +290,38 @@ def test_clear_queue_surfaces_cups_cancellation_failure(printer_service):
 
     with pytest.raises(RuntimeError, match="permission denied"):
         service.clear_queue("dymo-label")
+
+
+def test_flush_queue_enables_and_accepts_jobs_without_canceling(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {"dymo-label": {}, "dymo-tape": {}}
+    fake_conn.jobs = {
+        20: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
+        21: {"job-printer-uri": "ipp://localhost/printers/dymo-tape"},
+    }
+
+    flushed = service.flush_queue("dymo-label")
+
+    assert flushed == [20]
+    assert fake_conn.enabled == ["dymo-label"]
+    assert fake_conn.accepted == ["dymo-label"]
+    assert fake_conn.cancel_calls == []
+
+
+def test_flush_queue_surfaces_cups_enable_failure(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {"dymo-label": {}}
+    fake_conn.jobs = {
+        22: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
+    }
+
+    def fail_enable(_queue_name):
+        raise RuntimeError("printer offline")
+
+    fake_conn.enablePrinter = fail_enable
+
+    with pytest.raises(RuntimeError, match="printer offline"):
+        service.flush_queue("dymo-label")
 
 
 @pytest.mark.parametrize(

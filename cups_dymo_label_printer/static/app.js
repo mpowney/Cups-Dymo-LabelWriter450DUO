@@ -1021,27 +1021,27 @@
                 }
             },
 
-            clearQueue: function (queue) {
+            flushQueue: function (queue) {
                 if (this.queues.busy || !queue.jobs.length) { return; }
                 var count = queue.jobs.length;
-                this.askConfirm('Clear ' + queue.name + '?',
-                    'Cancel ' + count + (count === 1 ? ' active print job?' : ' active print jobs?') +
-                        ' This cannot be undone.',
-                    'Clear jobs', this.doClearQueue.bind(this, queue.name));
+                this.askConfirm('Flush ' + queue.name + '?',
+                    'Re-enable the queue and resume ' + count +
+                        (count === 1 ? ' pending print job?' : ' pending print jobs?'),
+                    'Flush jobs', this.doFlushQueue.bind(this, queue.name));
             },
 
-            async doClearQueue(queueName) {
+            async doFlushQueue(queueName) {
                 this.queues.busy = true;
                 try {
                     var body = await api(
-                        '/queues/' + encodeURIComponent(queueName) + '/jobs',
-                        jsonRequest('DELETE')
+                        '/queues/' + encodeURIComponent(queueName) + '/flush',
+                        jsonRequest('POST')
                     );
-                    this.toast('success', 'Cleared ' + body.canceled.length +
-                        (body.canceled.length === 1 ? ' job from ' : ' jobs from ') + queueName);
+                    this.toast('success', 'Flushed ' + body.flushed.length +
+                        (body.flushed.length === 1 ? ' job through ' : ' jobs through ') + queueName);
                     await this.loadQueues();
                 } catch (e) {
-                    this.toast('error', 'Could not clear ' + queueName + ': ' + e.message);
+                    this.toast('error', 'Could not flush ' + queueName + ': ' + e.message);
                     await this.loadQueues();
                 } finally {
                     this.queues.busy = false;

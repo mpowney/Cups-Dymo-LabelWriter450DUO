@@ -41,11 +41,6 @@ if [ -z "$DYMO_URI" ]; then
 fi
 echo "Using printer URI: $DYMO_URI"
 
-# Cancel any jobs left behind while CUPS retrying a failed shared-USB job.
-for queue in dymo dymo-label dymo-tape; do
-    cancel -a "$queue" 2>/dev/null || true
-done
-
 # The DUO exposes die-cut label and tape heads as separate CUPS queues.
 if lpstat -p dymo >/dev/null 2>&1; then
     lpadmin -x dymo

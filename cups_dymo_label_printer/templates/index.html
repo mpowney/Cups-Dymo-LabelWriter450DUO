@@ -382,7 +382,7 @@
         <div class="queue-head">
             <div>
                 <h2>Print Queue</h2>
-                <p class="muted">Inspect the CUPS queues and cancel their active jobs.</p>
+                <p class="muted">Inspect the CUPS queues and resume their pending jobs.</p>
             </div>
             <button type="button" class="btn" data-testid="queues-refresh"
                     :disabled="queues.loading" @click="loadQueues()">
@@ -411,9 +411,9 @@
                             </p>
                             <p class="muted" x-show="queue.state_message" x-text="queue.state_message"></p>
                         </div>
-                        <button type="button" class="btn danger" data-testid="queue-clear"
+                        <button type="button" class="btn" data-testid="queue-clear"
                                 :disabled="queues.busy || !queue.jobs.length"
-                                @click="clearQueue(queue)">Clear jobs</button>
+                                @click="flushQueue(queue)">Flush jobs</button>
                     </div>
 
                     <div class="queue-alerts" x-show="queue.state_reasons.length && queue.state_reasons.indexOf('none') === -1">

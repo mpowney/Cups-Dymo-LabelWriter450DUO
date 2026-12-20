@@ -380,6 +380,14 @@ def clear_queue_jobs(queue_name: str):
     return jsonify({'success': True, 'queue': queue_name, 'canceled': canceled})
 
 
+@app.route('/queues/<path:queue_name>/flush', methods=['POST'])
+@_label_route
+def flush_queue_jobs(queue_name: str):
+    """Re-enable a CUPS queue so its pending jobs resume printing."""
+    flushed = printer_service.flush_queue(queue_name)
+    return jsonify({'success': True, 'queue': queue_name, 'flushed': flushed})
+
+
 @app.route('/labels', methods=['GET'])
 @_label_route
 def list_labels():

@@ -347,6 +347,40 @@ class PrinterService:
                 'Some jobs could not be cleared: ' + '; '.join(failures))
         return canceled
 
+    def flush_queue(self, queue_name: str) -> list[int]:
+        """Enable a CUPS queue and accept jobs so pending work can resume."""
+        try:
+            printers = self.connection.getPrinters()
+        except Exception as e:
+            log.exception('cups queue %s: discovery failed', queue_name)
+            raise RuntimeError(f'Failed to query CUPS queue: {str(e)}') from e
+        if queue_name not in printers:
+            raise ValueError(f'Printer queue not found: {queue_name}')
+
+        try:
+            jobs = self.connection.getJobs(which_jobs='not-completed')
+        except Exception as e:
+            log.exception('cups queue %s: job query failed', queue_name)
+            raise RuntimeError(f'Failed to query CUPS jobs: {str(e)}') from e
+
+        pending = [
+            int(raw_id)
+            for raw_id, attrs in jobs.items()
+            if self._job_summary(int(raw_id), attrs)['queue'] == queue_name
+        ]
+
+        try:
+            self.connection.enablePrinter(queue_name)
+            self.connection.acceptJobs(queue_name)
+            log.info(
+                'cups queue: flushed queue=%s pending_jobs=%s',
+                queue_name, pending,
+            )
+        except Exception as e:
+            log.exception('cups queue: flush failed queue=%s', queue_name)
+            raise RuntimeError(f'Failed to flush CUPS queue: {str(e)}') from e
+        return pending
+
     def recent_job_states(self) -> list[dict[str, Any]]:
         by_id = {}
         try:
