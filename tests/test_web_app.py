@@ -12,6 +12,8 @@ class _StubPrinterService:
         self.print_image_return = 123
         self.print_image_side_effect = None
         self.status_payload = {"state": "idle"}
+        self.queue_payload = []
+        self.canceled = []
         self.calls = []
 
     def print_image(self, image, label_size, copies=1, job_title="Label"):
@@ -22,6 +24,13 @@ class _StubPrinterService:
 
     def get_printer_status(self):
         return self.status_payload
+
+    def get_queues(self):
+        return self.queue_payload
+
+    def clear_queue(self, queue_name):
+        self.canceled.append(queue_name)
+        return [41, 42]
 
 
 @pytest.fixture()
@@ -143,6 +152,37 @@ def test_status_returns_printer_info(app_client, monkeypatch):
     data = resp.get_json()
     assert resp.status_code == 200
     assert data == {"state": "idle"}
+
+
+def test_queues_lists_cups_queues(app_client, monkeypatch):
+    client, web_app = app_client
+    stub = _StubPrinterService()
+    stub.queue_payload = [{"name": "dymo-label", "jobs": []}]
+    monkeypatch.setattr(web_app, "printer_service", stub)
+
+    response = client.get("/queues")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "success": True,
+        "queues": [{"name": "dymo-label", "jobs": []}],
+    }
+
+
+def test_clear_queue_jobs_returns_canceled_ids(app_client, monkeypatch):
+    client, web_app = app_client
+    stub = _StubPrinterService()
+    monkeypatch.setattr(web_app, "printer_service", stub)
+
+    response = client.delete("/queues/dymo-tape/jobs")
+
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "success": True,
+        "queue": "dymo-tape",
+        "canceled": [41, 42],
+    }
+    assert stub.canceled == ["dymo-tape"]
 
 
 def _label_payload(text: str):

@@ -365,6 +365,21 @@ def _ids_from_request() -> list:
     return [str(i) for i in ids]
 
 
+@app.route('/queues', methods=['GET'])
+@_label_route
+def list_queues():
+    """List every CUPS queue and its active jobs."""
+    return jsonify({'success': True, 'queues': printer_service.get_queues()})
+
+
+@app.route('/queues/<path:queue_name>/jobs', methods=['DELETE'])
+@_label_route
+def clear_queue_jobs(queue_name: str):
+    """Cancel every active job in a CUPS queue."""
+    canceled = printer_service.clear_queue(queue_name)
+    return jsonify({'success': True, 'queue': queue_name, 'canceled': canceled})
+
+
 @app.route('/labels', methods=['GET'])
 @_label_route
 def list_labels():

@@ -50,6 +50,18 @@ def test_page_controls_are_labelled(client):
         assert hook in html
 
 
+def test_page_has_three_ordered_tabs_and_queue_controls(client):
+    html = client.get('/').get_data(as_text=True)
+    designer = html.index('data-testid="tab-designer"')
+    saved = html.index('data-testid="tab-saved"')
+    queues = html.index('data-testid="tab-queues"')
+
+    assert designer < saved < queues
+    assert 'data-testid="queues-refresh"' in html
+    assert 'data-testid="queue-clear"' in html
+    assert 'panel-designer' in html and 'panel-saved' in html and 'panel-queues' in html
+
+
 def test_app_js_guards_every_local_storage_access():
     js = (ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
     uses = [m.start() for m in re.finditer(r'localStorage', js)]

@@ -29,6 +29,11 @@ _JOB_STATES = {
     9: 'completed',
 }
 _TERMINAL_JOB_STATES = {7, 8, 9}
+_PRINTER_STATES = {
+    3: 'idle',
+    4: 'processing',
+    5: 'stopped',
+}
 _DYMO_QUEUE_ERRORS = {
     'com.dymo.out-of-paper-error': 'Tape or labels are exhausted.',
     'com.dymo.read-error': 'CUPS cannot read the printer status.',
@@ -262,14 +267,85 @@ class PrinterService:
         reasons = attrs.get('job-state-reasons', [])
         if isinstance(reasons, str):
             reasons = [reasons]
+        printer_uri = attrs.get('job-printer-uri', attrs.get('printer-uri', ''))
         return {
             'job_id': job_id,
             'state': state,
             'state_name': _JOB_STATES.get(state, f'unknown-{state}'),
             'state_reasons': list(reasons or []),
             'message': attrs.get('job-printer-state-message', attrs.get('job-state-message', '')),
-            'printer': attrs.get('job-printer-uri', attrs.get('printer-uri', '')),
+            'printer': printer_uri,
+            'queue': str(printer_uri).rstrip('/').rsplit('/', 1)[-1],
+            'title': attrs.get('job-name', 'Untitled job'),
+            'user': attrs.get('job-originating-user-name', ''),
+            'size': attrs.get('job-k-octets', attrs.get('job-size', 0)),
+            'queued_at': attrs.get('time-at-creation'),
         }
+
+    def get_queues(self) -> list[dict[str, Any]]:
+        """Return every CUPS queue with its non-completed jobs."""
+        try:
+            printers = self.connection.getPrinters()
+            active_jobs = self.connection.getJobs(which_jobs='not-completed')
+        except Exception as e:
+            log.exception('cups queues: query failed')
+            raise RuntimeError(f'Failed to query CUPS queues: {str(e)}') from e
+
+        jobs = [
+            self._job_summary(int(job_id), attrs)
+            for job_id, attrs in active_jobs.items()
+        ]
+        queues = []
+        for name in sorted(printers):
+            attrs = printers[name]
+            reasons = attrs.get('printer-state-reasons', [])
+            if isinstance(reasons, str):
+                reasons = [reasons]
+            state = int(attrs.get('printer-state', 0))
+            queues.append({
+                'name': name,
+                'state': state,
+                'state_name': _PRINTER_STATES.get(state, f'unknown-{state}'),
+                'state_message': attrs.get('printer-state-message', ''),
+                'state_reasons': list(reasons or []),
+                'jobs': [job for job in jobs if job['queue'] == name],
+            })
+        return queues
+
+    def clear_queue(self, queue_name: str) -> list[int]:
+        """Cancel all active jobs owned by one CUPS queue."""
+        try:
+            printers = self.connection.getPrinters()
+        except Exception as e:
+            log.exception('cups queue %s: discovery failed', queue_name)
+            raise RuntimeError(f'Failed to query CUPS queue: {str(e)}') from e
+        if queue_name not in printers:
+            raise ValueError(f'Printer queue not found: {queue_name}')
+
+        try:
+            jobs = self.connection.getJobs(which_jobs='not-completed')
+        except Exception as e:
+            log.exception('cups queue %s: job query failed', queue_name)
+            raise RuntimeError(f'Failed to query CUPS jobs: {str(e)}') from e
+
+        canceled = []
+        failures = []
+        for raw_id, attrs in jobs.items():
+            job = self._job_summary(int(raw_id), attrs)
+            if job['queue'] != queue_name:
+                continue
+            try:
+                self.connection.cancelJob(int(raw_id))
+                canceled.append(int(raw_id))
+                log.info('cups queue: canceled queue=%s job_id=%s', queue_name, raw_id)
+            except Exception as e:
+                log.exception(
+                    'cups queue: cancel failed queue=%s job_id=%s', queue_name, raw_id)
+                failures.append(f'job {raw_id}: {str(e)}')
+        if failures:
+            raise RuntimeError(
+                'Some jobs could not be cleared: ' + '; '.join(failures))
+        return canceled
 
     def recent_job_states(self) -> list[dict[str, Any]]:
         by_id = {}

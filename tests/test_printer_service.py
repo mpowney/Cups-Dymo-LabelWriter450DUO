@@ -21,6 +21,7 @@ def printer_service(monkeypatch):
             self.raise_on_print = False
             self.printers = {"dymo": {"status": "ready"}}
             self.jobs = {}
+            self.cancel_calls = []
             self.job_attributes = {
                 123: {
                     "job-state": 9,
@@ -44,6 +45,9 @@ def printer_service(monkeypatch):
 
         def getJobs(self, which_jobs="not-completed"):
             return self.jobs
+
+        def cancelJob(self, job_id):
+            self.cancel_calls.append(job_id)
 
     fake_conn = FakeConnection()
     fake_module = _fake_cups_module(fake_conn)
@@ -203,7 +207,81 @@ def test_job_summary_reports_aborted_driver_failure(printer_service):
         "state_reasons": ["job-canceled-by-user", "filter-failed"],
         "message": "raster2dymolm exited with status 1",
         "printer": "ipp://localhost/printers/dymo-tape",
+        "queue": "dymo-tape",
+        "title": "Untitled job",
+        "user": "",
+        "size": 0,
+        "queued_at": None,
     }
+
+
+def test_get_queues_groups_active_jobs_by_destination(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {
+        "dymo-tape": {
+            "printer-state": 4,
+            "printer-state-message": "Printing",
+            "printer-state-reasons": ["none"],
+        },
+        "dymo-label": {"printer-state": 3, "printer-state-reasons": ["none"]},
+    }
+    fake_conn.jobs = {
+        7: {
+            "job-state": 5,
+            "job-printer-uri": "ipp://localhost/printers/dymo-tape",
+            "job-name": "Cable label",
+            "job-originating-user-name": "mark",
+        },
+        8: {
+            "job-state": 3,
+            "job-printer-uri": "ipp://localhost/printers/dymo-label",
+        },
+    }
+
+    queues = service.get_queues()
+
+    assert [queue["name"] for queue in queues] == ["dymo-label", "dymo-tape"]
+    assert [job["job_id"] for job in queues[0]["jobs"]] == [8]
+    assert queues[1]["jobs"][0]["title"] == "Cable label"
+
+
+def test_clear_queue_only_cancels_jobs_from_that_queue(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {"dymo-label": {}, "dymo-tape": {}}
+    fake_conn.jobs = {
+        10: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
+        11: {"job-printer-uri": "ipp://localhost/printers/dymo-tape"},
+    }
+
+    canceled = service.clear_queue("dymo-tape")
+
+    assert canceled == [11]
+    assert fake_conn.cancel_calls == [11]
+
+
+def test_clear_queue_rejects_unknown_queue_without_canceling(printer_service):
+    service, fake_conn, _ = printer_service
+
+    with pytest.raises(ValueError, match="not found"):
+        service.clear_queue("missing")
+
+    assert fake_conn.cancel_calls == []
+
+
+def test_clear_queue_surfaces_cups_cancellation_failure(printer_service):
+    service, fake_conn, _ = printer_service
+    fake_conn.printers = {"dymo-label": {}}
+    fake_conn.jobs = {
+        12: {"job-printer-uri": "ipp://localhost/printers/dymo-label"},
+    }
+
+    def fail_cancel(_job_id):
+        raise RuntimeError("permission denied")
+
+    fake_conn.cancelJob = fail_cancel
+
+    with pytest.raises(RuntimeError, match="permission denied"):
+        service.clear_queue("dymo-label")
 
 
 @pytest.mark.parametrize(

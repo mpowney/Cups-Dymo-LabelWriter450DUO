@@ -13,9 +13,26 @@
 <body>
 <div class="app" x-data="designer()" x-cloak @keydown.window="onKey($event)">
 
-    <header class="toolbar" role="toolbar" aria-label="Label settings">
-        <h1 class="brand">Label Designer</h1>
+    <header class="app-header">
+        <h1 class="brand">DYMO Label Writer 450 Duo</h1>
+        <nav class="tabs" role="tablist" aria-label="Application sections">
+            <button type="button" class="tab" role="tab" id="tab-designer"
+                    data-testid="tab-designer" aria-controls="panel-designer"
+                    :aria-selected="activeTab === 'designer' ? 'true' : 'false'"
+                    @click="switchTab('designer')">Label Designer</button>
+            <button type="button" class="tab" role="tab" id="tab-saved"
+                    data-testid="tab-saved" aria-controls="panel-saved"
+                    :aria-selected="activeTab === 'saved' ? 'true' : 'false'"
+                    @click="switchTab('saved')">Saved Labels</button>
+            <button type="button" class="tab" role="tab" id="tab-queues"
+                    data-testid="tab-queues" aria-controls="panel-queues"
+                    :aria-selected="activeTab === 'queues' ? 'true' : 'false'"
+                    @click="switchTab('queues')">Print Queue</button>
+        </nav>
+    </header>
 
+    <section class="toolbar" id="panel-designer-settings" role="toolbar" aria-label="Label settings"
+             x-show="activeTab === 'designer'" x-cloak>
         <div class="field grow">
             <label for="label-name">Name</label>
             <input id="label-name" data-testid="name" type="text" maxlength="120"
@@ -66,7 +83,7 @@
                 <span aria-hidden="true" x-text="theme === 'dark' ? 'Dark' : 'Light'"></span>
             </button>
         </div>
-    </header>
+    </section>
 
     <div class="toasts" data-testid="toasts" :class="{empty: !toasts.length}" aria-live="polite" aria-atomic="false">
         <template x-for="t in toasts" :key="t.id">
@@ -77,7 +94,8 @@
         </template>
     </div>
 
-    <main class="workspace">
+    <main class="workspace" id="panel-designer" role="tabpanel" aria-labelledby="tab-designer"
+          x-show="activeTab === 'designer'" x-cloak>
         <section class="canvas-pane" aria-label="Label preview">
             <p class="editing" data-testid="editing" aria-live="polite">
                 <template x-if="editingId">
@@ -292,17 +310,13 @@
         </aside>
     </main>
 
-    <section class="history" aria-label="Saved labels">
+    <section class="history" id="panel-saved" role="tabpanel" aria-labelledby="tab-saved"
+             aria-label="Saved labels" x-show="activeTab === 'saved'" x-cloak>
         <h2 class="h2 history-head">
-            <button type="button" class="collapse" data-testid="history-toggle" id="history-toggle"
-                    :aria-expanded="history.open ? 'true' : 'false'" aria-controls="history-body"
-                    @click="toggleHistory()">
-                <span aria-hidden="true" x-text="history.open ? '▾' : '▸'"></span>
-                Saved labels <span class="count" data-testid="history-count" x-text="'(' + history.labels.length + ')'"></span>
-            </button>
+            Saved labels <span class="count" data-testid="history-count" x-text="'(' + history.labels.length + ')'"></span>
         </h2>
 
-        <div id="history-body" data-testid="history" x-show="history.open" x-cloak>
+        <div id="history-body" data-testid="history">
             <div class="history-controls">
                 <div class="field grow">
                     <label for="h-search">Search</label>
@@ -360,6 +374,67 @@
                     </li>
                 </template>
             </ul>
+        </div>
+    </section>
+
+    <section class="queue-panel" id="panel-queues" role="tabpanel" aria-labelledby="tab-queues"
+             data-testid="queues" x-show="activeTab === 'queues'" x-cloak>
+        <div class="queue-head">
+            <div>
+                <h2>Print Queue</h2>
+                <p class="muted">Inspect the CUPS queues and cancel their active jobs.</p>
+            </div>
+            <button type="button" class="btn" data-testid="queues-refresh"
+                    :disabled="queues.loading" @click="loadQueues()">
+                <span x-show="queues.loading" x-cloak>Refreshing...</span>
+                <span x-show="!queues.loading">Refresh</span>
+            </button>
+        </div>
+
+        <p class="alert" role="alert" x-show="queues.error" x-cloak x-text="queues.error"></p>
+        <p class="muted" data-testid="queues-empty"
+           x-show="!queues.items.length && !queues.loading && !queues.error" x-cloak>
+            No CUPS printer queues were found.
+        </p>
+
+        <div class="queue-list">
+            <template x-for="queue in queues.items" :key="queue.name">
+                <article class="queue-card">
+                    <div class="queue-summary">
+                        <div>
+                            <h3 x-text="queue.name"></h3>
+                            <p class="muted">
+                                <span class="queue-state" :class="{ stopped: queue.state_name === 'stopped' }"
+                                      x-text="queue.state_name"></span>
+                                <span x-show="queue.jobs.length"
+                                      x-text="' - ' + queue.jobs.length + (queue.jobs.length === 1 ? ' active job' : ' active jobs')"></span>
+                            </p>
+                            <p class="muted" x-show="queue.state_message" x-text="queue.state_message"></p>
+                        </div>
+                        <button type="button" class="btn danger" data-testid="queue-clear"
+                                :disabled="queues.busy || !queue.jobs.length"
+                                @click="clearQueue(queue)">Clear jobs</button>
+                    </div>
+
+                    <div class="queue-alerts" x-show="queue.state_reasons.length && queue.state_reasons.indexOf('none') === -1">
+                        <strong>State:</strong>
+                        <span x-text="queue.state_reasons.join(', ')"></span>
+                    </div>
+
+                    <div class="job-list" data-testid="queue-jobs">
+                        <template x-for="job in queue.jobs" :key="job.job_id">
+                            <div class="job-row">
+                                <strong x-text="'#' + job.job_id"></strong>
+                                <span class="job-title" x-text="job.title || 'Untitled job'"></span>
+                                <span class="muted" x-text="job.state_name"></span>
+                                <span class="muted" x-show="job.user" x-text="job.user"></span>
+                                <span class="job-message" x-show="job.message" x-text="job.message"></span>
+                            </div>
+                        </template>
+                        <p class="muted" x-show="!queue.jobs.length">No active jobs.</p>
+                    </div>
+                </article>
+            </template>
         </div>
     </section>
 

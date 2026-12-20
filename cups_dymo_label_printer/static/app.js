@@ -91,12 +91,16 @@
             counter: 0,
             theme: 'light',
             orientationChosen: false,
+            activeTab: 'designer',
             printer: { ok: true, text: 'Printer ...', detail: '' },
             toasts: [],
             toastSeq: 0,
             history: {
                 open: true, q: '', sort: 'last_printed', starred: false,
                 labels: [], selected: [], loading: false, error: '', seq: 0, timer: null
+            },
+            queues: {
+                items: [], loading: false, busy: false, error: '', seq: 0
             },
 
             /* ---- lifecycle ---- */
@@ -814,12 +818,12 @@
                     return;
                 }
                 var mod = event.ctrlKey || event.metaKey;
-                if (mod && event.key === 'Enter') {
+                if (mod && event.key === 'Enter' && this.activeTab === 'designer') {
                     event.preventDefault();
                     this.print();
                     return;
                 }
-                if (mod && (event.key === 'p' || event.key === 'P')) {
+                if (mod && (event.key === 'p' || event.key === 'P') && this.activeTab === 'designer') {
                     event.preventDefault();
                     this.renderNow();
                     return;
@@ -918,6 +922,13 @@
                 if (this.editingId && /not found/i.test(e.message)) { this.editingId = null; }
             },
 
+            switchTab: function (tab) {
+                if (['designer', 'saved', 'queues'].indexOf(tab) < 0) { return; }
+                this.activeTab = tab;
+                if (tab === 'saved') { this.loadHistory(); }
+                if (tab === 'queues') { this.loadQueues(); }
+            },
+
             /* ---- status and toasts ---- */
 
             async pollStatus() {
@@ -986,11 +997,52 @@
                 this.toasts = this.toasts.filter(function (t) { return t.id !== id; });
             },
 
-            /* ---- history ---- */
+            /* ---- CUPS queues ---- */
 
-            toggleHistory: function () {
-                this.history.open = !this.history.open;
+            async loadQueues() {
+                var q = this.queues;
+                var seq = ++q.seq;
+                q.loading = true;
+                try {
+                    var body = await api('/queues');
+                    if (seq !== q.seq) { return; }
+                    q.items = body.queues;
+                    q.error = '';
+                } catch (e) {
+                    if (seq === q.seq) { q.error = 'Could not load CUPS queues: ' + e.message; }
+                } finally {
+                    if (seq === q.seq) { q.loading = false; }
+                }
             },
+
+            clearQueue: function (queue) {
+                if (this.queues.busy || !queue.jobs.length) { return; }
+                var count = queue.jobs.length;
+                this.askConfirm('Clear ' + queue.name + '?',
+                    'Cancel ' + count + (count === 1 ? ' active print job?' : ' active print jobs?') +
+                        ' This cannot be undone.',
+                    'Clear jobs', this.doClearQueue.bind(this, queue.name));
+            },
+
+            async doClearQueue(queueName) {
+                this.queues.busy = true;
+                try {
+                    var body = await api(
+                        '/queues/' + encodeURIComponent(queueName) + '/jobs',
+                        jsonRequest('DELETE')
+                    );
+                    this.toast('success', 'Cleared ' + body.canceled.length +
+                        (body.canceled.length === 1 ? ' job from ' : ' jobs from ') + queueName);
+                    await this.loadQueues();
+                } catch (e) {
+                    this.toast('error', 'Could not clear ' + queueName + ': ' + e.message);
+                    await this.loadQueues();
+                } finally {
+                    this.queues.busy = false;
+                }
+            },
+
+            /* ---- history ---- */
 
             scheduleHistory: function () {
                 var self = this;
@@ -1063,6 +1115,7 @@
 
             doOpen: function (l) {
                 this.gen += 1;
+                this.activeTab = 'designer';
                 this.editing = null;
                 this.selected = null;
                 this.doc = {
