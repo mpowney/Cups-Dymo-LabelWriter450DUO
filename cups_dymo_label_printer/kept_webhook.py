@@ -32,7 +32,7 @@ _CONTAINER_DETAIL_FIELDS = _THING_DETAIL_FIELDS | {'contents'}
 _JOINED_FIELDS = {'path': ' / ', 'own_codes': ', ', 'details.tags': ', '}
 _PLACEHOLDERS = {
     'event', 'kind', 'id', 'short_code', 'label_url', 'url', 'own_codes',
-    'name', 'path', 'location.id', 'location.name', 'copies', 'sent_at',
+    'name', 'path', 'room', 'location.id', 'location.name', 'copies', 'sent_at',
     'test', 'quantity',
     *{f'details.{field}' for field in _CONTAINER_DETAIL_FIELDS},
     'details.purchase.purchased_on',
@@ -241,6 +241,9 @@ def _field(payload: dict, path: str) -> Any:
             f'Unknown Kept placeholder: {path}',
             422,
         )
+    if path == 'room':
+        place_path = payload['path']
+        return place_path[1] if len(place_path) > 1 else None
     value: Any = payload
     for part in path.split('.'):
         if value is None or (

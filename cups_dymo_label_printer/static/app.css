@@ -484,10 +484,11 @@ textarea { resize: vertical; width: 100%; }
 .webhook-status.err { color: var(--danger); }
 .webhook-detail {
     margin: 8px 0;
-    color: var(--danger);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+.webhook-detail.success { color: var(--ok); }
+.webhook-detail.error { color: var(--danger); }
 .webhook-meta {
     display: flex;
     flex-wrap: wrap;

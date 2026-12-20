@@ -198,6 +198,7 @@
                     Use <code>&#123;&#123;name&#125;&#125;</code>,
                     <code>&#123;&#123;short_code&#125;&#125;</code>,
                     <code>&#123;&#123;path&#125;&#125;</code>,
+                    <code>&#123;&#123;room&#125;&#125;</code>,
                     <code>&#123;&#123;location.name&#125;&#125;</code>, or fields such as
                     <code>&#123;&#123;details.brand&#125;&#125;</code> in text blocks.
                     The Kept QR button encodes
@@ -497,7 +498,8 @@
                               :class="job.success ? 'ok' : 'err'"
                               x-text="webhookStatus(job)"></span>
                     </div>
-                    <p class="webhook-detail" x-show="job.message" x-text="job.message"></p>
+                    <p class="webhook-detail" :class="job.success ? 'success' : 'error'"
+                       x-show="job.message" x-text="job.message"></p>
                     <dl class="webhook-meta">
                         <div><dt>Event</dt><dd x-text="job.event || 'Unknown'"></dd></div>
                         <div><dt>HTTP</dt><dd x-text="job.http_status"></dd></div>

@@ -85,6 +85,7 @@ def test_page_has_four_ordered_tabs_and_job_controls(client):
     assert 'data-testid="webhooks-refresh"' in html
     assert 'data-testid="webhook-jobs"' in html
     assert 'x-text="webhookStatus(job)"' in html
+    assert ":class=\"job.success ? 'success' : 'error'\"" in html
     assert 'x-text="job.message"' in html
     assert all(panel in html for panel in (
         'panel-designer', 'panel-saved', 'panel-queues', 'panel-webhooks',

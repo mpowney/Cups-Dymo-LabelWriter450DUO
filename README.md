@@ -199,6 +199,46 @@ labels.
 The default Compose mount persists saved designs and the Kept delivery ledger
 in the ignored `data/` directory on the Docker host.
 
+### Kept placeholder strings
+
+Placeholders use `{{field_name}}` syntax and can be used in text blocks. They
+can also be used in image sources, for example `qr:{{label_url}}` for a
+locally generated QR code. A supported placeholder that is not available for
+the incoming kind or is `null` expands to an empty string. Unknown placeholders
+are rejected.
+
+| Placeholder | Value | Available for |
+| --- | --- | --- |
+| `{{event}}` | Kept event name (`label.print`) | All kinds |
+| `{{kind}}` | `thing`, `container`, or `place` | All kinds |
+| `{{id}}` | Kept record ID | All kinds |
+| `{{short_code}}` | Short code formatted as `XXX-XXX` (for example, `S04-184`) | All kinds |
+| `{{label_url}}` | Public label URL | All kinds |
+| `{{url}}` | Public record URL | All kinds |
+| `{{own_codes}}` | Record-owned codes, joined with `, ` | All kinds |
+| `{{name}}` | Display name | All kinds |
+| `{{path}}` | Place path joined with ` / ` | All kinds |
+| `{{room}}` | First place below the top-level location (`Home / Garage / Shelf 2` becomes `Garage`) | All kinds |
+| `{{location.id}}` | Location ID | All kinds |
+| `{{location.name}}` | Location name | All kinds |
+| `{{copies}}` | Requested copy count | All kinds |
+| `{{sent_at}}` | ISO 8601 event timestamp | All kinds |
+| `{{test}}` | `true` or `false` | All kinds |
+| `{{quantity}}` | Numeric quantity | Things and containers |
+| `{{details.type}}` | Item type | Things and containers |
+| `{{details.brand}}` | Brand | Things and containers |
+| `{{details.model}}` | Model | Things and containers |
+| `{{details.serial}}` | Serial number | Things and containers |
+| `{{details.lifecycle}}` | Lifecycle value | Things and containers |
+| `{{details.condition}}` | Condition | Things and containers |
+| `{{details.container}}` | `true` for containers, otherwise `false` | Things and containers |
+| `{{details.tags}}` | Tags joined with `, ` | Things and containers |
+| `{{details.purchase.purchased_on}}` | Purchase date | Things and containers |
+| `{{details.contents}}` | Number of contained things | Containers |
+| `{{details.place_kind}}` | Place classification | Places |
+| `{{details.children}}` | Number of child places | Places |
+| `{{details.things}}` | Number of things at the place | Places |
+
 Kept refuses private outbound addresses unless an instance administrator
 enables **Allow private addresses**. If the receiver is on a LAN, prefer an
 HTTPS reverse proxy and restrict ingress to Kept and trusted administration
