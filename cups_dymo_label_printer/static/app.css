@@ -319,6 +319,9 @@ textarea { resize: vertical; width: 100%; }
 
 .icons { margin-top: 10px; }
 .icons summary { cursor: pointer; padding: 4px 0; }
+.kept-template-help { margin-top: 8px; }
+.kept-template-help summary { cursor: pointer; padding: 4px 0; }
+.kept-template-help code { overflow-wrap: anywhere; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; padding-top: 6px; }
 .icon-btn {
     background: #fff;

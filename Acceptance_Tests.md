@@ -241,6 +241,39 @@ These scenarios describe the expected, user-visible behaviors of the LabelWriter
 - When the app starts (or the module is reloaded)
 - Then `/labels` returns the entries from disk, starred first, then in the active sort (default last printed)
 
+## Kept Label Webhook
+
+### Should authenticate and select a saved label per Kept kind
+
+- Given Kept's shared secret and saved-label IDs for things, containers and places
+- When Kept posts a correctly signed `label.print` request
+- Then the request is accepted only if the HMAC, timestamp, headers and payload are valid
+- And the saved design configured for the request's kind is rendered without changing the saved template
+- And the history count of that saved design increases after CUPS accepts the print
+
+### Should bind Kept text and a dynamic QR code
+
+- Given a saved label with text such as `{{name}}`, `{{path}}` and `{{short_code}}`
+- And a Kept QR image block whose source is `qr:{{label_url}}`
+- When a valid Kept print is received
+- Then Kept values replace the text placeholders
+- And the QR code encodes the request's `label_url` rather than a remotely fetched image
+- And Kept's copy count overrides the saved design's copy count
+
+### Should dry-run test webhooks without consuming a label
+
+- Given a correctly signed request where `test` is true and `Kept-Test: true`
+- When the sample webhook is posted
+- Then the configured template and QR render successfully
+- And the response is 2xx without a CUPS call or history update
+
+### Should deduplicate completed Kept deliveries
+
+- Given a signed real Kept request with the same `Kept-Delivery` and body
+- When that delivery is posted after it has already printed
+- Then the receiver returns 2xx without a second CUPS job
+- And reuse of the same delivery ID with a different body is rejected
+
 ## Container / Runtime
 
 ### Should start Flask and CUPS with configured admin password

@@ -168,6 +168,7 @@
         <aside class="inspector" aria-label="Block inspector">
             <div class="add-row">
                 <button type="button" class="btn" data-testid="add-text" @click="addText()">Add text</button>
+                <button type="button" class="btn" data-testid="add-kept-qr" @click="addKeptQr()">Add Kept QR</button>
                 <label class="btn file-btn">
                     Upload image
                     <input type="file" data-testid="upload" accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
@@ -185,6 +186,19 @@
                         </button>
                     </template>
                 </div>
+            </details>
+
+            <details class="kept-template-help" data-testid="kept-template-help">
+                <summary>Kept webhook template fields</summary>
+                <p class="muted">
+                    Use <code>&#123;&#123;name&#125;&#125;</code>,
+                    <code>&#123;&#123;short_code&#125;&#125;</code>,
+                    <code>&#123;&#123;path&#125;&#125;</code>,
+                    <code>&#123;&#123;location.name&#125;&#125;</code>, or fields such as
+                    <code>&#123;&#123;details.brand&#125;&#125;</code> in text blocks.
+                    The Kept QR button encodes
+                    <code>&#123;&#123;label_url&#125;&#125;</code>.
+                </p>
             </details>
 
             <h2 class="h2">Blocks</h2>
@@ -368,6 +382,8 @@
                                     :aria-label="(l.starred ? 'Unstar ' : 'Star ') + nm(l)"
                                     @click="toggleStar(l)"><span aria-hidden="true" x-text="l.starred ? '★' : '☆'"></span></button>
                             <button type="button" class="btn small" data-testid="h-open" :disabled="busy" @click="openLabel(l)">Open</button>
+                            <button type="button" class="btn small" data-testid="h-copy-id" :disabled="busy"
+                                    @click="copyLabelId(l.id)">Copy ID</button>
                             <button type="button" class="btn small" data-testid="h-dup" :disabled="busy" @click="duplicateLabel(l)">Duplicate</button>
                             <button type="button" class="btn small" data-testid="h-reprint" :disabled="busy" @click="reprint(l)">Re-print</button>
                         </div>

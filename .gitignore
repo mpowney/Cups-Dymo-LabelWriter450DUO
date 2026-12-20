@@ -53,3 +53,6 @@ docs/acceptance/report.html
 
 # Visual-evidence scratch output
 scripts/tmp/
+
+# Persistent Docker application state
+/data/

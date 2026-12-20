@@ -16,7 +16,7 @@ The Cups Dymo Label Printer project provides a modern, web-based interface for p
 ### Data Flow
 
 ```text
-User -> Web Interface -> Flask Routes -> Label Generator -> Printer Service -> CUPS -> Dymo Printer
+User / Kept -> Flask Routes -> Template + QR binding -> Label Generator -> Printer Service -> CUPS -> Dymo Printer
 ```
 
 ## Module Documentation
@@ -55,6 +55,7 @@ Flask application with routes:
 - `/print`: Submit print job (POST)
 - `/preview`: Validate label parameters (POST)
 - `/status`: Get printer status (GET)
+- `/webhooks/kept/label`: Verify and print a Kept label event (POST)
 
 ## Deployment
 
@@ -76,6 +77,11 @@ The application is deployed using Docker with a multi-stage build:
 ## Environment Variables
 
 - `CUPS_ADMIN_PASSWORD`: Password for CUPS admin user (default: "admin")
+- `KEPT_WEBHOOK_SECRET`: Shared signing secret for Kept label requests
+- `KEPT_WEBHOOK_THING_LABEL_ID`: Saved template for things
+- `KEPT_WEBHOOK_CONTAINER_LABEL_ID`: Saved template for containers
+- `KEPT_WEBHOOK_PLACE_LABEL_ID`: Saved template for places
+- `KEPT_WEBHOOK_DELIVERY_FILE`: Optional SQLite delivery ledger path
 
 ## Testing Strategy
 
@@ -85,14 +91,13 @@ Tests should cover:
 2. Text positioning calculations
 3. Print job submission (mocked CUPS)
 4. Flask route responses
-5. Error handling
+5. Kept webhook signatures, templates, QR codes and idempotency
+6. Error handling
 
 Use pytest with mocking for external dependencies (CUPS, filesystem).
 
 ## Future Enhancements
 
 - Real-time preview image generation
-- Barcode/QR code support
-- Label templates
 - Batch printing from CSV
 - Mobile-responsive design improvements

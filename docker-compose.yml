@@ -5,6 +5,11 @@ services:
         restart: unless-stopped
         env_file:
             - .env
+        environment:
+            LABEL_MEMORY_FILE: "${LABEL_MEMORY_FILE:-/data/saved_labels.json}"
+            LABEL_IMAGE_DIR: "${LABEL_IMAGE_DIR:-/data/images}"
+        volumes:
+            - ./data:/data
         ports:
             - "631:631"
             - "${WEBSERVER_PORT:-5000}:5000"

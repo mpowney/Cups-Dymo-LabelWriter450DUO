@@ -2,8 +2,7 @@
 Image blocks: upload storage, built-in icons, loading and 1-bit conversion.
 
 Uploads are content-addressed (sha256) in ``LABEL_IMAGE_DIR`` (default: an
-``images/`` directory beside ``LABEL_MEMORY_FILE``). References are
-``upload:<sha256>.<ext>`` or ``icon:<name>``.
+``images/`` directory beside ``LABEL_MEMORY_FILE``). References are ``upload:<sha256>.<ext>``, ``icon:<name>`` or ``qr:<text>``.
 """
 
 import hashlib
@@ -21,6 +20,7 @@ DEFAULT_MAX_UPLOAD_MB = 5
 CACHE_LIMIT = 64
 MAX_RENDER_PIXELS = 4_000_000     # budget for one rasterized/resized image
 MAX_UPLOAD_PIXELS = 25_000_000    # decoded size cap for uploaded PNG/JPEG
+MAX_QR_CHARS = 2048
 
 _UPLOAD_RE = re.compile(r'^upload:([0-9a-f]{64}\.(?:png|jpg|svg))$')
 _ICON_RE = re.compile(r'^icon:([a-z0-9-]+)$')
@@ -163,14 +163,42 @@ def _rasterize_svg(data: bytes, width_px: int, ref: str) -> bytes:
     return _svg_to_png(data, ref, output_width=width_px, output_height=height_px)
 
 
+def _qr_image(ref: str) -> Image.Image:
+    import qrcode
+    from qrcode.constants import ERROR_CORRECT_M
+
+    text = ref[3:]
+    if not text or len(text) > MAX_QR_CHARS:
+        raise ImageTooLarge('QR code content is too long')
+    try:
+        code = qrcode.QRCode(
+            error_correction=ERROR_CORRECT_M,
+            box_size=1,
+            border=4,
+        )
+        code.add_data(text)
+        code.make(fit=True)
+        return code.make_image(
+            fill_color='black', back_color='white').get_image().convert('RGB')
+    except ValueError as exc:
+        raise ImageTooLarge('QR code content is too large to encode') from exc
+
+
 def load_image(ref: str, width_px: int) -> Image.Image:
     """Load a reference as an RGB image ``width_px`` wide, aspect kept, on white."""
     width_px = max(1, int(width_px))
-    data, is_svg = _read_ref(ref)
-    if is_svg:
+    is_qr = ref.startswith('qr:')
+    if is_qr:
+        img = _qr_image(ref)
+        is_svg = False
+    else:
+        data, is_svg = _read_ref(ref)
+        img = None
+    if img is None and is_svg:
         data = _rasterize_svg(data, width_px, ref)
     try:
-        img = Image.open(io.BytesIO(data))
+        if img is None:
+            img = Image.open(io.BytesIO(data))
         if img.width * img.height > MAX_UPLOAD_PIXELS:   # scoped bomb guard, before decode
             raise ImageTooLarge('Image dimensions are too large')
         if not is_svg:
@@ -188,7 +216,8 @@ def load_image(ref: str, width_px: int) -> Image.Image:
     rgba = img.convert('RGBA')
     if rgba.width != width_px:
         height = max(1, round(rgba.height * width_px / rgba.width))
-        rgba = rgba.resize((width_px, height), Image.Resampling.LANCZOS)
+        resampling = Image.Resampling.NEAREST if is_qr else Image.Resampling.LANCZOS
+        rgba = rgba.resize((width_px, height), resampling)
     flat = Image.new('RGB', rgba.size, 'white')
     flat.paste(rgba, mask=rgba.split()[3])
     return flat

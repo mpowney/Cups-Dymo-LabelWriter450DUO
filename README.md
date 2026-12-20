@@ -56,7 +56,18 @@ There is a single web UI (`cups_dymo_label_printer`, served on port 5000); the o
 | `LABEL_FONT_DIRS` | `/usr/share/fonts` | directories scanned for the curated font families |
 | `LABEL_IMAGE_DIR` | `images/` beside the history file | uploaded images |
 | `LABEL_MAX_UPLOAD_MB` | `5` | largest accepted image upload |
+| `KEPT_WEBHOOK_SECRET` | empty | shared secret used to verify Kept's `Kept-Signature` |
+| `KEPT_WEBHOOK_THING_LABEL_ID` | empty | saved design used for Kept things |
+| `KEPT_WEBHOOK_CONTAINER_LABEL_ID` | empty | saved design used for Kept containers |
+| `KEPT_WEBHOOK_PLACE_LABEL_ID` | empty | saved design used for Kept places |
+| `KEPT_WEBHOOK_DELIVERY_FILE` | beside `LABEL_MEMORY_FILE` | durable Kept delivery-deduplication database |
+| `KEPT_WEBHOOK_DELIVERY_RETENTION` | `10000` | maximum completed/in-flight delivery records retained |
 | `LOG_LEVEL` | `INFO` | Python/CUPS diagnostic level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`) |
+
+The supplied Compose configuration bind-mounts `./data` at `/data` and sets
+`LABEL_MEMORY_FILE` and `LABEL_IMAGE_DIR` there. Keep `data/` when replacing the
+container so saved webhook templates, uploaded assets, print history, and the
+delivery ledger remain available.
 
 To trace a web print, follow the container output:
 
@@ -134,6 +145,43 @@ http://[raspberry-pi-ip]:5000
 3. Adjust block settings and orientation
 4. Set the number of copies
 5. Click "Print"; the application selects `dymo-label` or `dymo-tape` automatically
+
+## Kept label webhook
+
+Kept can send its **Print** action to this service instead of opening a browser
+print dialog. This service authenticates Kept's signed `label.print` request,
+expands one saved design for the incoming kind, generates a QR code for
+`label_url`, and sends the result to CUPS.
+
+1. In the designer, add text blocks containing fields such as
+   `{{name}}`, `{{short_code}}`, `{{path}}`, `{{location.name}}`, or
+   `{{details.brand}}`. Use **Add Kept QR** to add a QR image encoding
+   `{{label_url}}`.
+2. Save a design for things, containers, and places. The same saved design can
+   be copied and used for more than one kind.
+3. In **Saved Labels**, use **Copy ID** and put the IDs into the corresponding
+   `KEPT_WEBHOOK_*_LABEL_ID` environment variables.
+4. Set `KEPT_WEBHOOK_SECRET` to a long random value and restart the container.
+5. In Kept, open **Location settings → Label webhook**:
+   - Webhook address: `https://labels.example.com/webhooks/kept/label`
+   - Header name: leave empty
+   - Secret: the same `KEPT_WEBHOOK_SECRET`
+6. Select **Test webhook**. The receiver validates and renders the sample but
+   deliberately does not submit a CUPS job. Real requests return 2xx only
+   after CUPS accepts the job.
+
+The QR code is generated locally; the receiver never fetches `label_url`.
+Completed `Kept-Delivery` IDs are stored in SQLite so replayed deliveries do not
+print twice. Keep the delivery database on persistent storage with the saved
+labels.
+
+The default Compose mount persists saved designs and the Kept delivery ledger
+in the ignored `data/` directory on the Docker host.
+
+Kept refuses private outbound addresses unless an instance administrator
+enables **Allow private addresses**. If the receiver is on a LAN, prefer an
+HTTPS reverse proxy and restrict ingress to Kept and trusted administration
+traffic. The app itself does not terminate TLS.
 
 ### CUPS Admin Interface
 
@@ -226,6 +274,7 @@ poetry run pytest --cov=cups_dymo_label_printer
 - `POST /preview` - Preview label (validation)
 - `POST /print` - Print label
 - `GET /status` - Printer status
+- `POST /webhooks/kept/label` - Signed Kept `label.print` receiver
 
 ## Security Notes
 

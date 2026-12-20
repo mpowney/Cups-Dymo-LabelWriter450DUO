@@ -91,6 +91,24 @@ def test_load_icon_at_width_via_cairosvg():
     assert img.getbbox() is not None
 
 
+def test_load_qr_code_preserves_modules_and_quiet_zone():
+    img = images.load_image(
+        "qr:https://kept.example/l/K7D2QX", width_px=290)
+    mono = images.to_mono(img, "threshold", 128)
+    assert img.size == (290, 290)
+    assert mono.mode == "1"
+    assert set(img.getdata()) <= {
+        (0, 0, 0), (255, 255, 255),
+    }
+    assert img.crop((0, 0, 290, 20)).getextrema() == (
+        (255, 255), (255, 255), (255, 255))
+
+
+def test_qr_content_is_bounded():
+    with pytest.raises(images.ImageTooLarge):
+        images.load_image("qr:" + ("x" * (images.MAX_QR_CHARS + 1)), width_px=100)
+
+
 def test_load_upload_scales_and_keeps_aspect():
     ref = images.store_upload(encoded("PNG", size=(100, 50)), "a.png")
     img = images.load_image(ref, width_px=40)

@@ -50,6 +50,16 @@ def test_page_controls_are_labelled(client):
         assert hook in html
 
 
+def test_kept_template_controls_and_saved_id_action_are_present(client):
+    html = client.get('/').get_data(as_text=True)
+    assert 'data-testid="add-kept-qr"' in html
+    assert 'data-testid="kept-template-help"' in html
+    assert 'data-testid="h-copy-id"' in html
+    assert "copyLabelId(l.id)" in html
+    assert "this.addImage('qr:{{label_url}}')" in (
+        ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
+
+
 def test_tape_box_width_placeholder_describes_natural_sizing():
     js = (ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
     html = (ROOT / 'cups_dymo_label_printer/templates/index.html').read_text()

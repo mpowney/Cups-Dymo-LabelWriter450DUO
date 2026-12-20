@@ -243,6 +243,9 @@
                     var first = (b.text || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0];
                     return 'Text: ' + (first ? first.slice(0, 24) : '(empty)');
                 }
+                if (String(b.src).indexOf('qr:') === 0) {
+                    return 'Kept QR: ' + String(b.src).slice(3, 27);
+                }
                 return 'Image: ' + String(b.src).replace(/^(icon|upload):/, '').slice(0, 24);
             },
 
@@ -336,6 +339,10 @@
                 };
                 this.doc.blocks.push(block);
                 this.selected = block.id;
+            },
+
+            addKeptQr: function () {
+                this.addImage('qr:{{label_url}}');
             },
 
             async onUpload(event) {
@@ -1106,6 +1113,28 @@
             toggleOne: function (id, checked) {
                 var rest = this.history.selected.filter(function (x) { return x !== id; });
                 this.history.selected = checked ? rest.concat([id]) : rest;
+            },
+
+            copyLabelId: async function (id) {
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(id);
+                    } else {
+                        var input = document.createElement('textarea');
+                        input.value = id;
+                        input.setAttribute('readonly', '');
+                        input.style.position = 'fixed';
+                        input.style.opacity = '0';
+                        document.body.appendChild(input);
+                        input.select();
+                        var copied = document.execCommand('copy');
+                        input.remove();
+                        if (!copied) { throw new Error('copy failed'); }
+                    }
+                    this.toast('success', 'Saved-label ID copied');
+                } catch (e) {
+                    this.toast('error', 'Could not copy the saved-label ID');
+                }
             },
 
             async toggleStar(l) {

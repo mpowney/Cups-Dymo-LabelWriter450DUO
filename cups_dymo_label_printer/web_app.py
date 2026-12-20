@@ -5,6 +5,7 @@ Provides a web interface for designing and printing labels.
 """
 
 from collections import OrderedDict
+from datetime import datetime, timezone
 from io import BytesIO
 import base64
 import hashlib
@@ -19,6 +20,15 @@ from flask import Flask, Response, g, render_template, request, jsonify, send_fi
 from .config import LABEL_SIZES
 from . import fonts, images
 from .document import LabelDoc, TextBlock, ImageBlock, canvas_mm, content_key, from_flat
+from .kept_delivery_store import DeliveryStoreError, KeptDeliveryStore
+from .kept_webhook import (
+    MAX_BODY_BYTES,
+    KeptWebhookError,
+    bind_template,
+    config_from_env,
+    parse_payload,
+    verify_signature,
+)
 from .label_generator import render
 from .printer_service import PrinterService
 from .store import DEFAULT_SORT, LabelNotFound, LabelStore, StoreError, doc_of, flat_fields
@@ -31,6 +41,7 @@ app.config['MAX_CONTENT_LENGTH'] = images.max_upload_bytes() + UPLOAD_OVERHEAD_B
 printer_service = PrinterService()
 _MEMORY_FILE = os.getenv('LABEL_MEMORY_FILE', 'saved_labels.json')
 store = LabelStore(_MEMORY_FILE)
+delivery_store = KeptDeliveryStore()
 _LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
 logging.basicConfig(
     level=getattr(logging, _LOG_LEVEL, logging.INFO),
@@ -45,7 +56,8 @@ HISTORY_WARNING = 'Printed, but the label history could not be updated'
 
 @app.before_request
 def _start_print_trace():
-    if request.path == '/print' or request.path.endswith('/print'):
+    if (request.path == '/print' or request.path.endswith('/print')
+            or request.path == '/webhooks/kept/label'):
         g.print_trace_id = uuid4().hex[:12]
         log.info(
             'print request: received trace=%s path=%s content_length=%s',
@@ -280,6 +292,144 @@ def print_label():
     except Exception as e:
         log.exception('print trace=%s unexpected failure', getattr(g, 'print_trace_id', '-'))
         return jsonify({'success': False, 'error': f'Unexpected error: {str(e)}'}), 500
+
+
+def _webhook_failure(error: KeptWebhookError):
+    log.warning(
+        'Kept webhook trace=%s rejected code=%s',
+        getattr(g, 'print_trace_id', '-'), error.code,
+    )
+    return jsonify({'success': False, 'error': error.code}), error.status
+
+
+def _kept_template_id(config, kind: str) -> str:
+    label_id = config.template_ids[kind]
+    if not label_id:
+        raise KeptWebhookError(
+            'template_not_configured',
+            f'No saved label is configured for kind {kind}',
+            503,
+        )
+    return label_id
+
+
+@app.route('/webhooks/kept/label', methods=['POST'])
+def kept_label_webhook():
+    """Receive, authenticate and print Kept's signed ``label.print`` event."""
+    if (request.content_length or 0) > MAX_BODY_BYTES:
+        return _webhook_failure(KeptWebhookError(
+            'invalid_body', 'Request body is too large', 413))
+    raw_body = request.get_data(cache=True)
+    if not raw_body or len(raw_body) > MAX_BODY_BYTES:
+        return _webhook_failure(KeptWebhookError(
+            'invalid_body', 'Request body is missing or too large', 413))
+    if request.mimetype != 'application/json':
+        return _webhook_failure(KeptWebhookError(
+            'invalid_content_type', 'Content-Type must be application/json', 415))
+    if request.headers.get('Kept-Event') != 'label.print':
+        return _webhook_failure(KeptWebhookError(
+            'invalid_event', 'Kept-Event must be label.print', 400))
+    delivery = (request.headers.get('Kept-Delivery') or '').strip()
+    if not delivery or len(delivery) > 200:
+        return _webhook_failure(KeptWebhookError(
+            'invalid_delivery', 'Kept-Delivery is missing or invalid', 400))
+
+    try:
+        config = config_from_env()
+        verify_signature(
+            config.secret, request.headers.get('Kept-Signature'), raw_body)
+        payload = parse_payload(raw_body)
+        test_header = request.headers.get('Kept-Test')
+        if test_header not in (None, 'true'):
+            raise KeptWebhookError(
+                'invalid_test_header', 'Kept-Test header is invalid', 400)
+        if payload['test'] != (test_header == 'true'):
+            raise KeptWebhookError(
+                'invalid_test_header',
+                'Kept-Test header does not match the payload',
+                400,
+            )
+        template_id = _kept_template_id(config, payload['kind'])
+    except KeptWebhookError as error:
+        return _webhook_failure(error)
+
+    body_hash = KeptDeliveryStore.body_hash(raw_body)
+    now = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace(
+        '+00:00', 'Z')
+    with delivery_store.lock:
+        try:
+            saved = store.get(template_id)
+            doc = bind_template(doc_of(saved), payload)
+            result = _render_for_print(doc)
+        except LabelNotFound:
+            return _webhook_failure(KeptWebhookError(
+                'template_not_found', 'Configured saved label was not found', 503))
+        except KeptWebhookError as error:
+            return _webhook_failure(error)
+        except ValueError as error:
+            log.warning(
+                'Kept webhook trace=%s template validation failed: %s',
+                g.print_trace_id, error,
+            )
+            return _webhook_failure(KeptWebhookError(
+                'template_invalid', 'Configured saved label cannot be rendered', 503))
+
+        if payload['test']:
+            return jsonify({
+                'success': True,
+                'test': True,
+                'printed': False,
+                'template_id': template_id,
+            })
+
+        try:
+            previous = delivery_store.claim(delivery, body_hash, now)
+        except ValueError:
+            return _webhook_failure(KeptWebhookError(
+                'delivery_conflict',
+                'Kept-Delivery was reused with another body',
+                409,
+            ))
+        except DeliveryStoreError:
+            log.exception('Kept webhook trace=%s delivery claim failed',
+                          g.print_trace_id)
+            return jsonify({'success': False, 'error': 'delivery_store_failed'}), 503
+        if previous is not None:
+            return jsonify({
+                'success': True,
+                'replayed': True,
+                'delivery': delivery,
+                'job_id': previous['job_id'],
+            })
+
+        try:
+            response = _print_and_record(doc, template_id, result, saved)
+            response_body = response.get_json()
+            job_id = int(response_body['job_id'])
+        except RuntimeError as error:
+            delivery_store.abandon(delivery)
+            log.error(
+                'Kept webhook trace=%s CUPS submission failed: %s',
+                g.print_trace_id, error,
+            )
+            return jsonify({'success': False, 'error': 'printer_failed'}), 503
+        except DeliveryStoreError:
+            log.exception('Kept webhook trace=%s delivery ledger failed',
+                          g.print_trace_id)
+            return jsonify({'success': False, 'error': 'delivery_store_failed'}), 503
+
+        try:
+            completed_at = datetime.now(timezone.utc).isoformat(
+                timespec='milliseconds').replace('+00:00', 'Z')
+            delivery_store.complete(delivery, job_id, completed_at)
+        except DeliveryStoreError:
+            log.exception(
+                'Kept webhook trace=%s CUPS job %s accepted but delivery not completed',
+                g.print_trace_id, job_id,
+            )
+            response_body['warning'] = 'Printed, but the webhook delivery could not be recorded'
+            return jsonify(response_body), 200
+        return jsonify(response_body), 200
 
 
 @app.route('/status', methods=['GET'])
