@@ -214,6 +214,36 @@ def test_default_width_is_canvas_minus_x_minus_margin():
     assert w == pytest.approx(57 - 20 - 2, abs=0.1)
 
 
+def test_tape_default_width_matches_bold_text_instead_of_canvas():
+    result = render(doc_of(
+        text_block(
+            "Test", align="center", x_mm=2, font_size_pt=24, bold=True
+        ),
+        label_size="tape-12-continuous",
+    ))
+
+    x, _, w, _ = result.blocks[0]["bbox_mm"]
+    ink = ink_bbox(result.image)
+    assert result.blocks[0]["overflow"] is False
+    assert w < 30
+    assert ink is not None
+    assert x == pytest.approx(2, abs=0.1)
+    assert x + w == pytest.approx(ink[2] * 25.4 / DEFAULT_DPI, abs=0.2)
+
+
+def test_tape_default_width_uses_longest_line():
+    one = render(doc_of(
+        text_block("a\nlonger line", x_mm=2),
+        label_size="tape-12-continuous",
+    )).blocks[0]["bbox_mm"][2]
+    longest = render(doc_of(
+        text_block("longer line", x_mm=2),
+        label_size="tape-12-continuous",
+    )).blocks[0]["bbox_mm"][2]
+
+    assert one == pytest.approx(longest, abs=0.01)
+
+
 def test_image_leaving_canvas_overflows():
     inside = {"type": "image", "id": "i", "src": "icon:star", "x_mm": 5, "y_mm": 5, "width_mm": 15}
     assert render(doc_of(inside)).blocks[0]["overflow"] is False

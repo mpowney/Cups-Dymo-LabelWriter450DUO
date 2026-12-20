@@ -555,6 +555,12 @@
                 if (el) { el.value = b.width_mm === null ? '' : b.width_mm; }
             },
 
+            boxWidthPlaceholder: function () {
+                return this.stocks[this.doc.label_size].printer === 'dymo-tape'
+                    ? 'auto (text width)'
+                    : 'auto (label width)';
+            },
+
             maxImageWidth: function (b) {
                 var i = this.info(b.id);
                 var aspect = i && i.bbox_mm[2] > 0 ? i.bbox_mm[3] / i.bbox_mm[2] : 1;

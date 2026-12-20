@@ -2,8 +2,9 @@
 Label document model (v2): blocks on a canvas, validation, conversion helpers.
 
 Coordinates are millimetres from the top-left of the label *as designed*
-(after orientation). ``width_mm`` of ``None`` means "label width minus margins";
-``y_mm`` of ``None`` means "vertically centred".
+(after orientation). ``width_mm`` of ``None`` means "natural text width" for
+continuous tape and "label width minus margins" for die-cut labels; ``y_mm`` of
+``None`` means "vertically centred".
 """
 
 import json

@@ -50,6 +50,15 @@ def test_page_controls_are_labelled(client):
         assert hook in html
 
 
+def test_tape_box_width_placeholder_describes_natural_sizing():
+    js = (ROOT / 'cups_dymo_label_printer/static/app.js').read_text()
+    html = (ROOT / 'cups_dymo_label_printer/templates/index.html').read_text()
+
+    assert "printer === 'dymo-tape'" in js
+    assert "'auto (text width)'" in js
+    assert ':placeholder="boxWidthPlaceholder()"' in html
+
+
 def test_page_has_three_ordered_tabs_and_queue_controls(client):
     html = client.get('/').get_data(as_text=True)
     designer = html.index('data-testid="tab-designer"')

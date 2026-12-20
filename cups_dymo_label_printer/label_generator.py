@@ -12,7 +12,13 @@ from typing import Literal
 from PIL import Image, ImageDraw, ImageOps
 
 from . import fonts, images
-from .config import DEFAULT_DPI, DEFAULT_FONT_SIZE, DEFAULT_LABEL_SIZE
+from .config import (
+    DEFAULT_DPI,
+    DEFAULT_FONT_SIZE,
+    DEFAULT_LABEL_SIZE,
+    LABEL_SIZES,
+    TAPE_PRINTER_NAME,
+)
 from .document import (
     DEFAULT_MARGIN_MM,
     ImageBlock,
@@ -58,7 +64,7 @@ def _mm_to_px(mm: float, dpi: int) -> float:
 
 
 def _layout_text_block(block: TextBlock, canvas_px: tuple, dpi: int,
-                       size_pt: float) -> TextLayout:
+                       size_pt: float, natural_width: bool = False) -> TextLayout:
     canvas_w, canvas_h = canvas_px
     resolved = fonts.resolve(block.font_family, block.bold, block.italic)
     font = fonts.open_font(resolved, max(1, pt_to_px(size_pt, dpi)))
@@ -69,7 +75,11 @@ def _layout_text_block(block: TextBlock, canvas_px: tuple, dpi: int,
     widths = [font.getlength(line) for line in lines]
     box_x = _mm_to_px(block.x_mm, dpi)
     if block.width_mm is None:
-        box_w = max(1.0, canvas_w - box_x - _mm_to_px(DEFAULT_MARGIN_MM, dpi))
+        box_w = (
+            max(1.0, max(widths, default=0.0))
+            if natural_width
+            else max(1.0, canvas_w - box_x - _mm_to_px(DEFAULT_MARGIN_MM, dpi))
+        )
     else:
         box_w = _mm_to_px(block.width_mm, dpi)
     total_h = line_h * len(lines)
@@ -107,22 +117,29 @@ def _layout_text_block(block: TextBlock, canvas_px: tuple, dpi: int,
                       over_budget)
 
 
-def _fit_text_block(block: TextBlock, canvas_px: tuple, dpi: int) -> TextLayout:
+def _fit_text_block(block: TextBlock, canvas_px: tuple, dpi: int,
+                    natural_width: bool = False) -> TextLayout:
     """Layout at the requested size, or (shrink_to_fit) the largest size that fits.
 
     A bounded binary search over [MIN_SHRINK_PT, requested size]; fitting is
     monotone in size, so SHRINK_ITERATIONS halvings are enough.
     """
-    layout = _layout_text_block(block, canvas_px, dpi, block.font_size_pt)
+    layout = _layout_text_block(
+        block, canvas_px, dpi, block.font_size_pt, natural_width
+    )
     if not (block.shrink_to_fit and layout.overflow) or block.font_size_pt <= MIN_SHRINK_PT:
         return layout
-    smallest = _layout_text_block(block, canvas_px, dpi, MIN_SHRINK_PT)
+    smallest = _layout_text_block(
+        block, canvas_px, dpi, MIN_SHRINK_PT, natural_width
+    )
     if smallest.overflow:
         return smallest
     lo, hi, best = MIN_SHRINK_PT, block.font_size_pt, smallest
     for _ in range(SHRINK_ITERATIONS):
         mid = (lo + hi) / 2
-        candidate = _layout_text_block(block, canvas_px, dpi, mid)
+        candidate = _layout_text_block(
+            block, canvas_px, dpi, mid, natural_width
+        )
         if candidate.overflow:
             hi = mid
         else:
@@ -179,11 +196,14 @@ def render(doc: LabelDoc, dpi: int = DEFAULT_DPI) -> RenderResult:
     canvas_px = (int(width_mm * dpi / 25.4), int(height_mm * dpi / 25.4))
     canvas = Image.new('L', canvas_px, 255)
     draw = ImageDraw.Draw(canvas)
+    natural_text_width = (
+        LABEL_SIZES[doc.label_size]['printer'] == TAPE_PRINTER_NAME
+    )
 
     results = []
     for block in doc.blocks:
         if isinstance(block, TextBlock):
-            layout = _fit_text_block(block, canvas_px, dpi)
+            layout = _fit_text_block(block, canvas_px, dpi, natural_text_width)
             _draw_text(draw, block, layout, canvas_px)
             results.append({
                 'id': block.id,
