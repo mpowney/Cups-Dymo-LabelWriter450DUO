@@ -157,17 +157,26 @@ def test_bind_template_expands_text_lists_nulls_and_qr():
     assert template.blocks[0].text.startswith('{{name}}')
 
 
-def test_bind_template_extracts_room_from_place_path():
+def test_bind_template_extracts_room_and_spot_path_from_place_path():
     template = LabelDoc.from_json({
-        'blocks': [{'type': 'text', 'text': '{{room}}'}],
+        'blocks': [{
+            'type': 'text',
+            'text': '{{room}}\n{{spot_path}}',
+        }],
     })
 
     assert bind_template(
         template, payload(path=['Home', 'Garage', 'Shelf 2'])
-    ).blocks[0].text == 'Garage'
+    ).blocks[0].text == 'Garage\nShelf 2'
+    assert bind_template(
+        template, payload(path=['Home', 'Garage', 'Shelf 2', 'Bin 4'])
+    ).blocks[0].text == 'Garage\nShelf 2 / Bin 4'
+    assert bind_template(
+        template, payload(path=['Home', 'Garage'])
+    ).blocks[0].text == 'Garage\n'
     assert bind_template(
         template, payload(path=['Home'])
-    ).blocks[0].text == ''
+    ).blocks[0].text == '\n'
 
 
 @pytest.mark.parametrize('value,placeholder', [

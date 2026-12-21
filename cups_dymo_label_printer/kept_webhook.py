@@ -29,11 +29,16 @@ _THING_DETAIL_FIELDS = {
 }
 _PLACE_DETAIL_FIELDS = {'place_kind', 'children', 'things'}
 _CONTAINER_DETAIL_FIELDS = _THING_DETAIL_FIELDS | {'contents'}
-_JOINED_FIELDS = {'path': ' / ', 'own_codes': ', ', 'details.tags': ', '}
+_JOINED_FIELDS = {
+    'path': ' / ',
+    'spot_path': ' / ',
+    'own_codes': ', ',
+    'details.tags': ', ',
+}
 _PLACEHOLDERS = {
     'event', 'kind', 'id', 'short_code', 'label_url', 'url', 'own_codes',
-    'name', 'path', 'room', 'location.id', 'location.name', 'copies', 'sent_at',
-    'test', 'quantity',
+    'name', 'path', 'room', 'spot_path', 'location.id', 'location.name',
+    'copies', 'sent_at', 'test', 'quantity',
     *{f'details.{field}' for field in _CONTAINER_DETAIL_FIELDS},
     'details.purchase.purchased_on',
     'details.place_kind', 'details.children', 'details.things',
@@ -244,6 +249,8 @@ def _field(payload: dict, path: str) -> Any:
     if path == 'room':
         place_path = payload['path']
         return place_path[1] if len(place_path) > 1 else None
+    if path == 'spot_path':
+        return payload['path'][2:]
     value: Any = payload
     for part in path.split('.'):
         if value is None or (

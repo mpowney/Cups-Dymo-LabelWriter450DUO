@@ -167,10 +167,11 @@ expands one saved design for the incoming kind, generates a QR code for
 `label_url`, and sends the result to CUPS.
 
 1. In the designer, add text blocks containing fields such as
-   `{{name}}`, `{{short_code}}`, `{{path}}`, `{{location.name}}`, or
-   `{{details.brand}}`. `{{short_code}}` is displayed with a dash between the
-   first and final three characters (for example, `S04184` becomes `S04-184`).
-   Use **Add Kept QR** to add a QR image encoding `{{label_url}}`.
+   `{{name}}`, `{{short_code}}`, `{{path}}`, `{{room}}`, `{{spot_path}}`,
+   `{{location.name}}`, or `{{details.brand}}`. `{{short_code}}` is displayed
+   with a dash between the first and final three characters (for example,
+   `S04184` becomes `S04-184`). Use **Add Kept QR** to add a QR image encoding
+   `{{label_url}}`.
 2. Save a design for things, containers, and places. The same saved design can
    be copied and used for more than one kind.
 3. In **Saved Labels**, use **Copy ID** and put the IDs into the corresponding
@@ -219,6 +220,7 @@ are rejected.
 | `{{name}}` | Display name | All kinds |
 | `{{path}}` | Place path joined with ` / ` | All kinds |
 | `{{room}}` | First place below the top-level location (`Home / Garage / Shelf 2` becomes `Garage`) | All kinds |
+| `{{spot_path}}` | Everything below the room, joined with ` / ` (`Home / Garage / Shelf 2 / Bin 4` becomes `Shelf 2 / Bin 4`) | All kinds |
 | `{{location.id}}` | Location ID | All kinds |
 | `{{location.name}}` | Location name | All kinds |
 | `{{copies}}` | Requested copy count | All kinds |

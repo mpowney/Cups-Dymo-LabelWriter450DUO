@@ -54,6 +54,7 @@ def test_kept_template_controls_and_saved_id_action_are_present(client):
     html = client.get('/').get_data(as_text=True)
     assert 'data-testid="add-kept-qr"' in html
     assert 'data-testid="kept-template-help"' in html
+    assert 'spot_path' in html
     assert 'data-testid="h-copy-id"' in html
     assert "copyLabelId(l.id)" in html
     assert "this.addImage('qr:{{label_url}}')" in (
